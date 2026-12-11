@@ -253,7 +253,26 @@ with tempfile.TemporaryFile(mode="w+") as log:
 if sentinel_result.returncode == 0:
     fail("contract compatibility sentinel unexpectedly passed without a baseline")
 if "contract.compat.oldVersion" not in sentinel_output:
-    fail("contract compatibility sentinel failed without identifying the missing baseline")
+    # Maven output may contain repository credentials or other configuration.
+    # Emit only a fixed classification and exit code, never the raw output.
+    fatal = "\n".join(
+        line for line in sentinel_output.splitlines() if "[ERROR]" in line or "[FATAL]" in line
+    ).lower()
+    if re.search(r"\b429\b|too many requests", fatal):
+        reason = "repository rate limited"
+    elif "temporary failure in name resolution" in fatal or "unknownhostexception" in fatal:
+        reason = "repository DNS resolution"
+    elif any(marker in fatal for marker in (
+        "non-resolvable parent pom", "could not transfer artifact",
+        "could not resolve dependencies", "could not be resolved",
+    )):
+        reason = "Maven artifact resolution"
+    else:
+        reason = "unclassified Maven failure"
+    fail(
+        "contract compatibility sentinel failed without identifying the missing baseline "
+        f"(exit={sentinel_result.returncode}; {reason})"
+    )
 
 command = maven + [
     "-pl",

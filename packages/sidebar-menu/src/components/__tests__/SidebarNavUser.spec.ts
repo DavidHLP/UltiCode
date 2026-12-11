@@ -35,18 +35,27 @@ describe("SidebarNavUser", () => {
         return image;
       });
     const wrapper = mount(SidebarNavUser, {
+      // Visibility assertions need computed styles from a connected DOM node.
+      attachTo: document.body,
       props: { user: { name: "Dan", avatar: "https://broken/x.png" } },
     });
-    await flushPromises();
-    image.dispatchEvent(new Event("load"));
-    await flushPromises();
-    expect(wrapper.find("img").exists()).toBe(true);
-    image.dispatchEvent(new Event("error"));
-    await flushPromises();
-    expect(wrapper.get("img").isVisible()).toBe(false);
-    expect(wrapper.get('[data-slot="avatar-fallback"]').text()).toBe("D");
-    wrapper.unmount();
-    imageConstructor.mockRestore();
+    try {
+      await flushPromises();
+      image.dispatchEvent(new Event("load"));
+      await flushPromises();
+      expect(wrapper.get("img").isVisible()).toBe(true);
+      expect(wrapper.find('[data-slot="avatar-fallback"]').exists()).toBe(false);
+
+      image.dispatchEvent(new Event("error"));
+      await flushPromises();
+      expect(wrapper.get("img").isVisible()).toBe(false);
+      const fallback = wrapper.get('[data-slot="avatar-fallback"]');
+      expect(fallback.isVisible()).toBe(true);
+      expect(fallback.text()).toBe("D");
+    } finally {
+      wrapper.unmount();
+      imageConstructor.mockRestore();
+    }
   });
 
   it("handles an empty name without crashing", () => {

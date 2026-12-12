@@ -58,7 +58,7 @@ defineOptions({
 
 .registration-form :deep(.register-form__signin a) {
   color: var(--primary);
-  font-weight: 600;
+  font-weight: var(--uc-font-weight-semibold);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }

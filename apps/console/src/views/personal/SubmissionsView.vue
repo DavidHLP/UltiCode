@@ -350,13 +350,13 @@ onMounted(loadSubmissions);
 
   .attempts :deep(td) {
     padding: 0;
-    font-size: 0.75rem;
+    font-size: var(--uc-text-xs);
     color: var(--muted-foreground);
   }
 
   .attempts :deep(.attempt-title) {
     flex: 1 1 8rem;
-    font-size: 0.875rem;
+    font-size: var(--uc-text-sm);
   }
 
   .attempts :deep(.attempt-status) {

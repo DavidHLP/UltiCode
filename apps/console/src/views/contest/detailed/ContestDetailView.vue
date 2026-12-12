@@ -7,14 +7,7 @@ import { useVirtualContestStore } from "@/stores/virtualContest";
 import { fetchContestProblemSubmissions } from "@/api/contest";
 import { useAuthStore } from "@/stores/auth";
 import type { ContestProblemSummary } from "@/types/contest";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@ulticode/design-system/ui/card";
 import { Button } from "@ulticode/design-system/ui/button";
-import { Separator } from "@ulticode/design-system/ui/separator";
 import {
   Tabs,
   TabsContent,
@@ -27,7 +20,7 @@ import {
   CollapsibleTrigger,
 } from "@ulticode/design-system/ui/collapsible";
 import { toast } from "vue-sonner";
-import { Trophy, Calendar, Clock, Users, ChevronDown } from "@lucide/vue";
+import { Trophy, ChevronDown } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import VirtualContestTimer from "../components/VirtualContestTimer.vue";
 import ContestHeader from "./components/ContestHeader.vue";
@@ -199,7 +192,7 @@ async function handleStartVirtual() {
     await virtualStore.startVirtualContest(contestId);
     await contestStore.loadParticipationStatus(contestId);
     toast.success(t("contest.virtual.started"));
-    scrollToSection("contest-problems");
+    openPanel("problems");
   } catch (error: unknown) {
     toast.error(getErrorMessage(error, t("contest.detail.startVirtualFailed")));
   } finally {
@@ -207,11 +200,19 @@ async function handleStartVirtual() {
   }
 }
 
-function scrollToSection(sectionId: string) {
-  const section = document.getElementById(sectionId);
-  if (section) {
-    section.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+const activeTab = ref("problems");
+const panels = ref<HTMLElement>();
+
+function openPanel(tab: "problems" | "ranking") {
+  activeTab.value = tab;
+  // Reka reveals the selected panel after its own nextTick.
+  requestAnimationFrame(() => {
+    const panel = panels.value?.querySelector<HTMLElement>(
+      '[role="tabpanel"][data-state="active"]',
+    );
+    panel?.focus({ preventScroll: true });
+    panels.value?.scrollIntoView({ block: "start" });
+  });
 }
 
 function getErrorMessage(error: unknown, fallback: string) {
@@ -223,9 +224,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 </script>
 
 <template>
-  <div
-    class="max-w-7xl mx-auto w-full space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-10"
-  >
+  <div class="max-w-7xl mx-auto w-full pb-10">
     <div v-if="loading" class="flex h-[60vh] items-center justify-center">
       <div
         class="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent"
@@ -235,9 +234,13 @@ function getErrorMessage(error: unknown, fallback: string) {
       </p>
     </div>
 
-    <div v-else-if="contest" class="space-y-8">
+    <div v-else-if="contest" class="space-y-4">
       <!-- Contest Header -->
-      <ContestHeader :contest="contest" />
+      <ContestHeader
+        :contest="contest"
+        :start="formatDateTime(contest.startTime)"
+        :end="contestEndTime ? formatDateTime(contestEndTime) : '—'"
+      />
 
       <ContestRegistration
         :contest="contest"
@@ -246,8 +249,6 @@ function getErrorMessage(error: unknown, fallback: string) {
         :status-countdown="statusCountdown"
         :status-hint="statusHint"
         :status-progress="statusProgress"
-        :contest-end-time="contestEndTime"
-        :format-date-time="formatDateTime"
         :is-registered="isRegistered"
         :registering="registering"
         :starting-virtual="startingVirtual"
@@ -255,177 +256,79 @@ function getErrorMessage(error: unknown, fallback: string) {
         @register="handleRegister"
         @unregister="handleUnregister"
         @start-virtual="handleStartVirtual"
-        @scroll-to-problems="scrollToSection('contest-problems')"
-        @scroll-to-ranking="scrollToSection('contest-ranking')"
+        @scroll-to-problems="openPanel('problems')"
+        @scroll-to-ranking="openPanel('ranking')"
       />
 
-      <Separator />
-
-      <!-- Virtual Contest Timer -->
       <VirtualContestTimer />
 
-      <!-- Contest Info Cards -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card class="min-w-0 hover:-translate-y-0.5">
-          <CardContent class="p-4 sm:p-6 flex flex-col gap-4">
-            <div class="flex flex-wrap items-center gap-3">
-              <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary shadow-sm"
-              >
-                <Calendar class="h-5 w-5" />
-              </div>
-              <p
-                class="text-xs font-bold font-mono uppercase tracking-widest text-muted-foreground"
-              >
-                {{ t("contest.detail.startTime") }}
-              </p>
-            </div>
-            <p class="text-base font-bold break-words pl-1">
-              {{ formatDateTime(contest.startTime) }}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card class="min-w-0 hover:-translate-y-0.5">
-          <CardContent class="p-4 sm:p-6 flex flex-col gap-4">
-            <div class="flex flex-wrap items-center gap-3">
-              <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-status-warning-mark/10 text-foreground shadow-sm"
-              >
-                <Clock class="h-5 w-5" />
-              </div>
-              <p
-                class="text-xs font-bold font-mono uppercase tracking-widest text-muted-foreground"
-              >
-                {{ t("contest.detail.duration") }}
-              </p>
-            </div>
-            <p class="text-base font-bold break-words pl-1">
-              {{ contest.duration || 0 }}
-              {{ t("contest.time.min_short") }}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card class="min-w-0 hover:-translate-y-0.5">
-          <CardContent class="p-4 sm:p-6 flex flex-col gap-4">
-            <div class="flex flex-wrap items-center gap-3">
-              <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-status-success-mark/10 text-foreground shadow-sm"
-              >
-                <Users class="h-5 w-5" />
-              </div>
-              <p
-                class="text-xs font-bold font-mono uppercase tracking-widest text-muted-foreground"
-              >
-                {{ t("contest.detail.participants") }}
-              </p>
-            </div>
-            <p class="text-base font-bold break-words pl-1">
-              {{ contest.participantCount || 0 }}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card class="min-w-0 hover:-translate-y-0.5">
-          <CardContent class="p-4 sm:p-6 flex flex-col gap-4">
-            <div class="flex flex-wrap items-center gap-3">
-              <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary shadow-sm"
-              >
-                <Trophy class="h-5 w-5" />
-              </div>
-              <p
-                class="text-xs font-bold font-mono uppercase tracking-widest text-muted-foreground"
-              >
-                {{ t("contest.types.title") }}
-              </p>
-            </div>
-            <p class="text-base font-bold break-words pl-1">
-              {{
-                contest.isRated
-                  ? t("contest.types.rated")
-                  : t("contest.types.unrated")
-              }}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <!--
-        Rules card — collapsed by default during RUNNING contests
-        (and during virtual replays) so the problem list is the
-        first scrollable content. Per PROBLEM_DETAIL_PAGE_PRODUCT_FIX.md
-        §P1-1, running contests should serve "enter the problem"
-        on first paint, not "read the rules".
-      -->
       <Collapsible
         v-if="contest.rules"
         :default-open="contest.status !== 'RUNNING' && !virtualSessionActive"
         class="overflow-hidden"
       >
-        <CardHeader class="pb-3">
-          <CardTitle>
-            <CollapsibleTrigger
-              class="flex w-full items-center justify-between gap-2 text-left"
-            >
-              <span>{{ t("contest.detail.rules") }}</span>
-              <ChevronDown class="h-4 w-4 transition-transform" />
-            </CollapsibleTrigger>
-          </CardTitle>
-        </CardHeader>
+        <CollapsibleTrigger
+          class="group flex min-h-9 w-full items-center gap-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          {{ t("contest.detail.rules") }}
+          <ChevronDown class="size-4 group-data-[state=open]:rotate-180" />
+        </CollapsibleTrigger>
         <CollapsibleContent>
-          <CardContent class="p-6">
-            <p
-              class="text-sm text-muted-foreground dark:text-muted-foreground whitespace-pre-line leading-relaxed"
-            >
-              {{ contest.rules }}
-            </p>
-          </CardContent>
+          <p
+            class="py-2 text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]"
+          >
+            {{ contest.rules }}
+          </p>
         </CollapsibleContent>
       </Collapsible>
 
       <!-- Main Content Area -->
-      <Tabs default-value="problems" class="w-full">
-        <div class="flex items-center justify-between mb-6">
-          <TabsList class="w-full justify-start p-0 h-10 gap-2">
-            <TabsTrigger value="problems" class="px-6 h-full cursor-pointer">
+      <div ref="panels" class="scroll-mt-52 sm:scroll-mt-40">
+        <Tabs v-model="activeTab" class="w-full">
+          <TabsList class="w-full sm:w-fit">
+            <TabsTrigger value="problems" class="px-5 cursor-pointer">
               {{ t("contest.detail.problems") }}
             </TabsTrigger>
-            <TabsTrigger value="ranking" class="px-6 h-full cursor-pointer">
+            <TabsTrigger value="ranking" class="px-5 cursor-pointer">
               {{ t("contest.detail.ranking") }}
             </TabsTrigger>
           </TabsList>
-        </div>
 
-        <TabsContent value="problems" class="mt-0">
-          <ContestProblemList
-            :contest="contest"
-            :problems="contestProblems"
-            :contest-id="contestId"
-            :is-registered="isRegistered"
-            :registering="registering"
-            :get-difficulty-color="getDifficultyColor"
-            :problem-statuses="problemStatuses"
-            :is-in-virtual-session="virtualSessionActive"
-            @register="handleRegister"
-          />
-        </TabsContent>
+          <TabsContent
+            value="problems"
+            class="mt-0 rounded-xl focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ContestProblemList
+              :contest="contest"
+              :problems="contestProblems"
+              :contest-id="contestId"
+              :is-registered="isRegistered"
+              :registering="registering"
+              :get-difficulty-color="getDifficultyColor"
+              :problem-statuses="problemStatuses"
+              :is-in-virtual-session="virtualSessionActive"
+              @register="handleRegister"
+            />
+          </TabsContent>
 
-        <TabsContent value="ranking" class="mt-0">
-          <ContestRankingTable
-            :rankings="rankings"
-            :get-country-flag="getCountryFlag"
-            :page="rankingPage"
-            :total-pages="rankingTotalPages"
-            :loading="rankingsLoading"
-            :error="rankingsError"
-            :paginated="contest.status !== 'RUNNING'"
-            @page-change="loadRankings"
-            @retry="loadRankings()"
-          />
-        </TabsContent>
-      </Tabs>
+          <TabsContent
+            value="ranking"
+            class="mt-0 rounded-xl focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ContestRankingTable
+              :rankings="rankings"
+              :get-country-flag="getCountryFlag"
+              :page="rankingPage"
+              :total-pages="rankingTotalPages"
+              :loading="rankingsLoading"
+              :error="rankingsError"
+              :paginated="contest.status !== 'RUNNING'"
+              @page-change="loadRankings"
+              @retry="loadRankings()"
+            />
+          </TabsContent>
+        </Tabs>
+      </div>
     </div>
 
     <div

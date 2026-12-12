@@ -194,7 +194,7 @@ const handleMobileTOCClick = (id: string) => {
     ref="wrapperRef"
     class="mx-auto flex w-full max-w-7xl items-start gap-5 py-2 relative"
   >
-    <main
+    <section
       class="min-w-0 space-y-4"
       :class="[isWideLayout ? 'max-w-4xl flex-1' : 'w-full']"
     >
@@ -361,7 +361,7 @@ const handleMobileTOCClick = (id: string) => {
       >
         {{ t("forum.comments.failedToLoad") }}
       </div>
-    </main>
+    </section>
 
     <!-- Right Sidebar Column: details & sticky TOC -->
     <aside

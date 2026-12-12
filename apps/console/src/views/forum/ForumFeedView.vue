@@ -244,7 +244,7 @@ function handlePostSave(postId: string, isSaved: boolean) {
       }"
     >
       <!-- Main Feed -->
-      <main class="@container/feed w-full min-w-0 space-y-4">
+      <section class="@container/feed w-full min-w-0 space-y-4">
         <header
           class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 @xl/feed:grid-cols-[minmax(0,1fr)_minmax(17rem,50%)_auto]"
         >
@@ -344,7 +344,7 @@ function handlePostSave(postId: string, isSaved: boolean) {
             @save="handlePostSave"
           />
         </div>
-      </main>
+      </section>
 
       <!-- Right Sidebar -->
       <ForumSidebar

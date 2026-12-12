@@ -5,7 +5,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@ulticode/design-system/ui/card";
-import { Badge } from "@ulticode/design-system/ui/badge";
 import { Button } from "@ulticode/design-system/ui/button";
 import { ChevronLeft, ChevronRight } from "@lucide/vue";
 import {
@@ -39,7 +38,7 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <Card id="contest-ranking" class="overflow-hidden">
+  <Card id="contest-ranking" class="@container/ranking overflow-hidden">
     <CardHeader class="flex flex-row items-center justify-between pb-3">
       <CardTitle>{{ t("contest.detail.leaderboard") }}</CardTitle>
     </CardHeader>
@@ -67,27 +66,31 @@ const { t } = useI18n();
           loading ? t("contest.loading.rankings") : t("contest.empty.rankings")
         }}
       </p>
-      <Table v-if="rankings.length">
+      <Table
+        v-if="rankings.length"
+        class="@max-2xl/ranking:table-fixed @max-2xl/ranking:[&_th]:whitespace-normal @max-2xl/ranking:[&_th]:text-xs @max-2xl/ranking:[&_td]:px-1 @max-2xl/ranking:[&_th]:px-1"
+      >
         <TableHeader>
           <TableRow>
-            <TableHead class="w-20 pl-6 h-10">{{
-              t("contest.detail.rankingHeaders.rank")
-            }}</TableHead>
+            <TableHead
+              class="w-20 pl-6 h-10 @max-2xl/ranking:w-12 @max-2xl/ranking:text-center"
+              >{{ t("contest.detail.rankingHeaders.rank") }}</TableHead
+            >
             <TableHead class="h-10">{{
               t("contest.detail.rankingHeaders.user")
             }}</TableHead>
-            <TableHead class="w-24 text-center h-10">{{
+            <TableHead class="w-24 text-center h-10 @max-2xl/ranking:w-13">{{
               t("contest.detail.rankingHeaders.score")
             }}</TableHead>
-            <TableHead class="w-32 text-center h-10">{{
+            <TableHead class="w-32 text-center h-10 @max-2xl/ranking:w-16">{{
               t("contest.detail.rankingHeaders.time")
             }}</TableHead>
-            <TableHead class="w-48 h-10">{{
-              t("contest.detail.rankingHeaders.problems")
-            }}</TableHead>
-            <TableHead class="w-32 pr-6 text-right h-10">{{
-              t("contest.detail.rankingHeaders.problemsSolved")
-            }}</TableHead>
+            <TableHead
+              class="w-32 pr-6 text-right h-10 @max-2xl/ranking:w-16 @max-2xl/ranking:text-center"
+              >{{
+                t("contest.detail.rankingHeaders.problemsSolved")
+              }}</TableHead
+            >
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -96,7 +99,7 @@ const { t } = useI18n();
             :key="entry.username"
             class="group last:border-b-0 dark:hover:bg-background/30"
           >
-            <TableCell class="pl-6 py-3">
+            <TableCell class="pl-6 py-3 @max-2xl/ranking:text-center">
               <div
                 class="inline-flex h-9 w-9 items-center justify-center rounded-lg font-black text-xs transition-all shadow-sm"
                 :class="{
@@ -115,7 +118,7 @@ const { t } = useI18n();
             </TableCell>
             <TableCell class="py-3">
               <div class="flex items-center gap-3">
-                <div class="relative">
+                <div class="relative shrink-0 @max-lg/ranking:hidden">
                   <img
                     :src="
                       entry.avatar ||
@@ -130,15 +133,16 @@ const { t } = useI18n();
                     {{ getCountryFlag(entry.country || "CN") }}
                   </span>
                 </div>
-                <div class="flex flex-col">
+                <div class="flex min-w-0 flex-col">
                   <span
-                    class="font-bold text-sm text-foreground dark:text-foreground"
+                    class="whitespace-normal text-sm font-semibold [overflow-wrap:anywhere]"
                     >{{ entry.username }}</span
                   >
                   <span
-                    class="text-xs font-bold text-muted-foreground uppercase tracking-widest"
+                    :title="entry.ratingTitle || 'NEWBIE'"
+                    class="truncate text-xs text-muted-foreground"
                   >
-                    {{ entry.ratingTitle || "NEWBIE" }}
+                    {{ (entry.ratingTitle || "NEWBIE").replaceAll("_", " ") }}
                   </span>
                 </div>
               </div>
@@ -156,17 +160,9 @@ const { t } = useI18n();
                 {{ formatPenaltyTime(entry.penalty ?? 0) }}
               </span>
             </TableCell>
-            <TableCell class="py-3">
-              <div class="flex flex-wrap gap-1">
-                <Badge
-                  variant="secondary"
-                  class="min-w-[2rem] justify-center h-6 px-2"
-                >
-                  {{ entry.problemsSolved }}
-                </Badge>
-              </div>
-            </TableCell>
-            <TableCell class="pr-6 text-right py-3">
+            <TableCell
+              class="pr-6 text-right py-3 @max-2xl/ranking:text-center"
+            >
               <span class="font-mono text-xs font-bold text-foreground">
                 {{ entry.problemsSolved ?? 0 }}
               </span>

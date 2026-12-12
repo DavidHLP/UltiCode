@@ -29,7 +29,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="@container/problemset mx-auto w-full max-w-7xl space-y-4 pb-10">
+  <section class="@container/problemset mx-auto w-full max-w-7xl space-y-4 pb-10">
     <header class="flex flex-wrap items-center justify-between gap-2">
       <h1 class="text-2xl font-semibold tracking-tight">
         {{ t("problem.list.title") }}
@@ -48,5 +48,5 @@ onMounted(() => {
     <FeaturedBanners v-if="needsCollections && showCollections" />
     <ProblemSetSidebar />
     <ProblemExplorer :initial-category="category" />
-  </main>
+  </section>
 </template>

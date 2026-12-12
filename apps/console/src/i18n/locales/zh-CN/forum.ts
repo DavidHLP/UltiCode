@@ -58,6 +58,9 @@ export default {
 
 你希望大家帮忙解决什么问题？
 `,
+    bodyCount: "正文 {count} / {limit}",
+    bodyTooLong:
+      "当前正文栏最多可保存 {limit} 个字符，部分表情按两个字符计算。请缩短正文后再保存。",
     editorMarkdown: "编辑器 (Markdown)",
     livePreview: "实时预览",
     untitled: "无标题帖子",

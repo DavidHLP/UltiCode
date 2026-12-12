@@ -63,6 +63,18 @@ const editorContent = computed(
   () => body.value ?? (isEditMode.value ? "" : t("forum.post.template")),
 );
 
+// Both create and update persist the Markdown in the size-limited excerpt field.
+const bodyLimit = 2000;
+const contentToSave = computed(() => {
+  const draft = editorContent.value;
+  if (draft.length <= bodyLimit) return draft;
+
+  // Drop outer blank lines, retaining Markdown indentation on the first content line.
+  const text = draft.trimEnd().replace(/^(?:[ \t]*\r?\n)+/, "");
+  return text.includes("\n") ? text : text.replace(/^ {1,3}(?=\S)/, "");
+});
+const overLimit = computed(() => contentToSave.value.length > bodyLimit);
+
 const flairOptions = computed(() => [
   { value: "discussion", label: t("forum.flairs.discussion") },
   { value: "question", label: t("forum.flairs.question") },
@@ -110,6 +122,7 @@ async function loadData() {
 }
 
 async function handleSave() {
+  if (overLimit.value) return;
   if (!useAuthStore().isAuthenticated) {
     toast.error(t("forum.messages.loginToPublish"));
     return;
@@ -122,9 +135,8 @@ async function handleSave() {
   try {
     const payload = {
       title: title.value.trim(),
-      // The current forum service persists only excerpt, even on updates.
-      excerpt: body.value,
-      body: body.value,
+      excerpt: contentToSave.value,
+      body: contentToSave.value,
       tags: selectedTags.value,
       flairType: flairType.value,
       flairLabel: flairLabel.value.trim() || undefined,
@@ -215,7 +227,7 @@ onMounted(loadData);
         <Button
           size="sm"
           class="gap-2 px-6"
-          :disabled="isSaving || isLoading"
+          :disabled="isSaving || isLoading || overLimit"
           @click="handleSave"
         >
           <SendHorizonal class="h-4 w-4" />
@@ -381,12 +393,27 @@ onMounted(loadData);
               class="flex flex-col h-full overflow-hidden border border-input rounded-lg bg-card shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-ring transition-all"
             >
               <div
-                class="flex items-center border-b bg-muted/30 px-4 h-10 shrink-0"
+                class="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-4 py-2"
               >
                 <span class="text-sm font-medium text-muted-foreground">{{
                   t("forum.post.editorMarkdown")
                 }}</span>
+                <span class="text-xs tabular-nums text-muted-foreground">
+                  {{
+                    t("forum.post.bodyCount", {
+                      count: contentToSave.length,
+                      limit: bodyLimit,
+                    })
+                  }}
+                </span>
               </div>
+              <p
+                v-if="overLimit"
+                role="alert"
+                class="shrink-0 px-4 pt-2 text-sm text-destructive"
+              >
+                {{ t("forum.post.bodyTooLong", { limit: bodyLimit }) }}
+              </p>
               <div class="flex-1 overflow-hidden">
                 <MarkdownEdit
                   :model-value="editorContent"

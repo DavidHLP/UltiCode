@@ -201,6 +201,7 @@ export function mapSubmission(sub: unknown): SubmissionRecord {
       readString(s, 'createdAt', 'created_at'),
     ),
     errorDetail: readString(s, 'errorDetail', 'error_detail'),
+    expected_output: readString(s, 'expectedOutput', 'expected_output'),
     runtimePercentile: readNumber(s, 'runtimePercentile', 'runtime_percentile'),
     memoryPercentile: readNumber(s, 'memoryPercentile', 'memory_percentile'),
     // v2 schema: backend returns number[]; helper still tolerates legacy JSON string.

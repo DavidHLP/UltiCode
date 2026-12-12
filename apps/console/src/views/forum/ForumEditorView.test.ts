@@ -5,6 +5,7 @@ import ForumEditorView from "./ForumEditorView.vue";
 import zhForum from "@/i18n/locales/zh-CN/forum";
 import enForum from "@/i18n/locales/en-US/forum";
 import {
+  createForumPost,
   fetchForumPost,
   fetchForumTags,
   fetchForumCommunities,
@@ -75,6 +76,10 @@ function mountEditor(i18n = editorI18n()) {
       stubs: {
         Button: { template: "<button><slot /></button>" },
         Separator: true,
+        Input: {
+          props: ["modelValue"],
+          template: `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)" />`,
+        },
         MarkdownEdit: {
           props: ["modelValue", "defaultValue"],
           template: `<textarea :value="modelValue || defaultValue" @input="$emit('update:modelValue', $event.target.value)" />`,
@@ -133,6 +138,76 @@ describe("forum editor", () => {
           body: edited,
           excerpt: edited,
         }),
+      );
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it("keeps an over-limit draft and enables saving at 2000 UTF-16 units", async () => {
+    const i18n = editorI18n();
+    const view = mountEditor(i18n);
+    try {
+      await flushPromises();
+      const editor = view.get("textarea");
+      const save = view
+        .findAll("button")
+        .find((button) => button.text() === enForum.post.updateButton)!;
+      const limit = "a".repeat(1998) + "🙂";
+      await editor.setValue(limit + "b");
+      await save.trigger("click");
+      expect(updateForumPost).not.toHaveBeenCalled();
+      expect(save.element.disabled).toBe(true);
+      expect(view.text()).toContain("2001 / 2000");
+      expect(view.get('[role="alert"]').text()).toContain("2000");
+      i18n.global.locale.value = "zh-CN";
+      await flushPromises();
+      expect(view.get('[role="alert"]').text()).toContain("正文");
+      expect(editor.element.value).toBe(limit + "b");
+      expect(view.get("article").text()).toBe(limit + "b");
+
+      await editor.setValue(" " + limit + " ");
+      expect(save.element.disabled).toBe(false);
+      expect(editor.element.value).toBe(" " + limit + " ");
+
+      await editor.setValue(limit);
+      expect(view.text()).toContain("2000 / 2000");
+      expect(view.find('[role="alert"]').exists()).toBe(false);
+      expect(save.element.disabled).toBe(false);
+      await save.trigger("click");
+      expect(updateForumPost).toHaveBeenCalledWith(
+        "post-1",
+        expect.objectContaining({ body: limit, excerpt: limit }),
+      );
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it("publishes after removing incidental whitespace but never drops code indentation", async () => {
+    delete params.postId;
+    const post = await fetchForumPost("post-1");
+    vi.mocked(fetchForumCommunities).mockResolvedValue([post.community!]);
+    vi.mocked(createForumPost).mockResolvedValue(post);
+    const view = mountEditor();
+    try {
+      await flushPromises();
+      await view.get("input").setValue("Examples");
+      const editor = view.get("textarea");
+      const publish = view
+        .findAll("button")
+        .find((button) => button.text() === enForum.post.publishButton)!;
+      const code = "    " + "x".repeat(1996);
+      await editor.setValue(code + "x");
+      await publish.trigger("click");
+      expect(createForumPost).not.toHaveBeenCalled();
+      expect(editor.element.value).toBe(code + "x");
+
+      await editor.setValue("\n" + code + "  \n");
+      expect(publish.element.disabled).toBe(false);
+      await publish.trigger("click");
+      expect(createForumPost).toHaveBeenCalledWith(
+        expect.objectContaining({ body: code, excerpt: code }),
       );
     } finally {
       view.unmount();

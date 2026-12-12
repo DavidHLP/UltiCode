@@ -58,6 +58,9 @@ Share the background briefly.
 
 What are you looking for from the community?
 `,
+    bodyCount: "Body {count} / {limit}",
+    bodyTooLong:
+      "Shorten the text to save it. This field allows {limit} characters. Some emoji count as two.",
     editorMarkdown: "Editor (Markdown)",
     livePreview: "Live Preview",
     untitled: "Untitled Post",

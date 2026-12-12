@@ -11,7 +11,6 @@ const { t } = useI18n();
 
 <template>
   <dl
-    v-if="submission.output != null || submission.expected_output != null || submission.input != null"
     class="grid gap-3 text-xs text-muted-foreground"
     :class="{ '@md:grid-cols-2': submission.output != null && submission.expected_output != null }"
   >

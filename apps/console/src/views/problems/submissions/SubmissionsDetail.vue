@@ -88,6 +88,11 @@ const {
   () => props.statusMetaByKey,
 );
 
+const hasCaseDetails = computed(() => {
+  const sub = props.submission;
+  return sub?.output != null || sub?.expected_output != null || sub?.input != null;
+});
+
 const isResubmitting = ref(false);
 
 const handleResubmit = async () => {
@@ -260,7 +265,7 @@ const handleWriteSolution = () => {
 
     <!-- Failure details -->
     <SubmissionTestResults
-      v-if="showCaseDetails"
+      v-if="showCaseDetails && hasCaseDetails"
       :submission="props.submission"
     />
 
@@ -322,7 +327,7 @@ const handleWriteSolution = () => {
     />
 
     <div
-      v-else-if="!showVerdictMeta && props.submission.output == null && props.submission.input == null && props.submission.expected_output == null"
+      v-else-if="!showVerdictMeta && !hasCaseDetails"
       class="rounded-lg border border-dashed border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground"
     >
       {{ t("problem.submissions.detailsNotAvailable") }}

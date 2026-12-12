@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
-import { useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import { Button } from "@ulticode/design-system/ui/button";
 import {
   Avatar,
@@ -11,7 +11,7 @@ import type {
   SubmissionRecord,
   SubmissionStatusMeta,
 } from "@/types/submission";
-import { ArrowLeft, Loader2 } from "@lucide/vue";
+import { ArrowLeft, Code2, Loader2 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import SubmissionTestResults from "./components/SubmissionTestResults.vue";
 import SubmissionCodeBlock from "./components/SubmissionCodeBlock.vue";
@@ -43,6 +43,21 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const router = useRouter();
+const route = useRoute();
+const problemId = computed(() => resolveSubmissionProblemId(props.submission));
+const editorRoute = computed(() => {
+  if (route.name === "problem-detail") {
+    return {
+      name: "problem-detail",
+      params: { slug: route.params.slug, tab: "code" },
+      query: route.query,
+    };
+  }
+  const slug = props.submission?.problem?.slug || problemId.value;
+  return slug
+    ? { name: "problem-detail", params: { slug, tab: "code" } }
+    : null;
+});
 const authStore = useAuthStore();
 const currentUserId = computed(
   () => authStore.fetchCurrentUserId() ?? "anonymous",
@@ -118,12 +133,11 @@ const handleWriteSolution = () => {
 <template>
   <div
     v-if="props.submission"
-    class="mx-auto flex w-full max-w-[700px] flex-col gap-4 px-3 py-2"
+    class="@container mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 px-2 py-2 [overflow-wrap:anywhere]"
   >
-    <!-- Header -->
-    <div class="flex w-full flex-wrap items-center justify-between gap-3">
+    <header class="flex w-full flex-wrap items-start justify-between gap-3 border-b pb-4">
       <div class="flex min-w-0 flex-1 basis-64 flex-col items-start gap-0.5">
-        <div class="flex items-center gap-2 mb-1">
+        <div class="mb-1 flex w-full items-center gap-2">
           <Button
             variant="ghost"
             size="icon"
@@ -133,8 +147,14 @@ const handleWriteSolution = () => {
           >
             <ArrowLeft class="h-4 w-4" />
           </Button>
+          <h1 class="min-w-0 text-xl font-semibold tracking-tight">
+            <span v-if="problemId" class="mr-1 text-muted-foreground">#{{ problemId }}</span>
+            {{ props.submission.problem?.title || t("personal.submissions.problem") }}
+          </h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
           <div
-            class="flex flex-1 items-center gap-1.5 text-lg font-mono font-semibold uppercase leading-tight tracking-wider"
+            class="flex items-center gap-1.5 font-semibold"
             :class="statusToneClass"
           >
             <Loader2 v-if="isPending" class="h-4 w-4 animate-spin" />
@@ -146,9 +166,10 @@ const handleWriteSolution = () => {
               ({{ pendingSeconds }}s)
             </span>
           </div>
+          <span class="font-mono text-sm text-muted-foreground">{{ props.submission.language }}</span>
         </div>
         <div
-          v-if="!isCompileError && !isPending"
+          v-if="!isCompileError && !isPending && (isAccepted || props.submission.tests?.length)"
           class="text-xs font-normal text-muted-foreground"
         >
           <span v-if="isAccepted">{{
@@ -196,10 +217,21 @@ const handleWriteSolution = () => {
           </div>
         </div>
       </div>
-      <div class="flex flex-none gap-2">
+      <div class="flex flex-wrap gap-2">
+        <Button
+          v-if="editorRoute"
+          as-child
+          size="sm"
+          :class="{ 'md:hidden': route.name === 'problem-detail' }"
+        >
+          <RouterLink :to="editorRoute">
+            <Code2 aria-hidden="true" />
+            {{ t("submission.actions.backToEditor") }}
+          </RouterLink>
+        </Button>
         <Button
           v-if="isAccepted"
-          variant="default"
+          variant="outline"
           size="sm"
           @click="handleWriteSolution"
         >
@@ -216,13 +248,7 @@ const handleWriteSolution = () => {
           {{ t("problem.submissions.resubmit") }}
         </Button>
       </div>
-    </div>
-
-    <AgentReviewPanel
-      :key="`${currentUserId}:${props.submission.id}`"
-      :submission="props.submission"
-      :contest-id="props.contestId"
-    />
+    </header>
 
     <!-- Stuck pending warning -->
     <div
@@ -231,6 +257,12 @@ const handleWriteSolution = () => {
     >
       {{ t("problem.submissions.stuckWarning") }}
     </div>
+
+    <!-- Failure details -->
+    <SubmissionTestResults
+      v-if="showCaseDetails"
+      :submission="props.submission"
+    />
 
     <!-- Verdict info -->
     <div
@@ -270,12 +302,6 @@ const handleWriteSolution = () => {
         }}</pre>
     </div>
 
-    <!-- Failure details -->
-    <SubmissionTestResults
-      v-else-if="showCaseDetails"
-      :submission="props.submission"
-    />
-
     <!-- Accepted (Charts) -->
     <SubmissionPerformancePanel
       v-else-if="isAccepted"
@@ -296,13 +322,19 @@ const handleWriteSolution = () => {
     />
 
     <div
-      v-else-if="!showVerdictMeta"
+      v-else-if="!showVerdictMeta && props.submission.output == null && props.submission.input == null && props.submission.expected_output == null"
       class="rounded-lg border border-dashed border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground"
     >
       {{ t("problem.submissions.detailsNotAvailable") }}
     </div>
 
+    <AgentReviewPanel
+      :key="`${currentUserId}:${props.submission.id}`"
+      :submission="props.submission"
+      :contest-id="props.contestId"
+    />
+
     <!-- Code Section -->
-    <SubmissionCodeBlock :code-markdown="codeMarkdown" />
+    <SubmissionCodeBlock v-if="props.submission.code" :code-markdown="codeMarkdown" />
   </div>
 </template>

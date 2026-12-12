@@ -19,6 +19,7 @@ import {
   Scan,
   CheckIcon,
   Wand2,
+  Settings2,
   ChevronDown,
 } from "@lucide/vue";
 import { problemHooks } from "@/hooks/problem-hooks";
@@ -46,6 +47,7 @@ const code = ref("");
 const editorContainer = ref<HTMLElement | null>(null);
 const editorRef = ref<InstanceType<typeof CodeEditor> | null>(null);
 const isFullscreen = ref(false);
+const toolsOpen = ref(false);
 
 const languageMeta = computed(() =>
   props.languages.find((lang) => lang.value === activeLanguageValue.value),
@@ -174,22 +176,18 @@ watch(
 
 <template>
   <div ref="editorContainer" class="h-full w-full flex flex-col">
-    <!-- Tab Header -->
-    <!-- Tab Header Removed -->
-
-    <!-- Main Content Area -->
-    <main class="flex flex-col gap-1 p-1 flex-1 min-h-0">
+    <main class="flex min-h-0 flex-1 flex-col gap-1 overflow-auto p-1">
       <div
         data-testid="editor-command-bar"
-        class="editor-command-bar flex flex-wrap items-center justify-between gap-2 border border-border/60 bg-card/70 p-1"
+        class="editor-command-bar flex shrink-0 items-center justify-between gap-1 overflow-x-auto border-b border-border/60 bg-card/70 pb-1"
       >
-        <div class="flex items-center gap-1.5">
+        <div class="flex min-w-20 items-center">
           <DropdownMenu>
             <DropdownMenuTrigger
-              class="flex h-7 cursor-pointer items-center gap-1.5 px-3 py-1 outline-none"
+              class="flex h-7 min-w-0 cursor-pointer items-center gap-1 rounded-md px-2 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               :aria-label="t('problem.layout.selectLanguage')"
             >
-              <span class="text-xs uppercase tracking-wider font-bold">{{
+              <span class="truncate text-sm font-semibold">{{
                 activeLanguageLabel
               }}</span>
               <ChevronDown class="h-3 w-3 opacity-60" />
@@ -217,100 +215,96 @@ watch(
           </DropdownMenu>
         </div>
 
-        <div class="editor-command-actions flex flex-wrap items-center gap-1 text-muted-foreground">
-          <!-- Group 1: Code Actions -->
-          <div
-            class="flex items-center border border-border/60 bg-muted/60 p-0.5"
+        <div
+          class="editor-command-actions flex shrink-0 flex-wrap items-center gap-1 text-muted-foreground"
+        >
+          <Button
+            variant="ghost"
+            size="icon"
+            class="size-7"
+            :aria-label="t('problem.layout.formatCode')"
+            :title="t('problem.layout.formatCode')"
+            @click="handleFormat"
           >
-            <Button
-              variant="ghost"
-              size="icon"
-              class="w-6"
-              :aria-label="t('problem.layout.formatCode')"
-              :title="t('problem.layout.formatCode')"
-              @click="handleFormat"
-            >
-              <Wand2 class="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              class="w-6 disabled:opacity-30"
-              :disabled="!canReset"
-              :aria-label="t('problem.layout.resetCode')"
-              :title="t('problem.layout.resetCode')"
-              @click="handleReset"
-            >
-              <RotateCcw class="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-          </div>
-
-          <div class="h-4 w-px bg-border/70" />
-
-          <!-- Group 2: Editor View Settings -->
-          <div
-            class="flex items-center gap-0.5 border border-border/60 bg-muted/60 p-0.5"
+            <Wand2 class="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            class="size-7"
+            :class="{
+              'bg-accent text-accent-foreground': editorWordWrap,
+            }"
+            :aria-pressed="editorWordWrap"
+            :aria-label="t('problem.layout.toggleWordWrap')"
+            :title="t('problem.layout.toggleWordWrap')"
+            @click="toggleWordWrap"
           >
-            <Button
-              variant="ghost"
-              size="icon"
-              class="w-6"
-              :class="{
-                'bg-accent text-accent-foreground': editorWordWrap,
-              }"
-              :aria-pressed="editorWordWrap"
-              :aria-label="t('problem.layout.toggleWordWrap')"
-              :title="t('problem.layout.toggleWordWrap')"
-              @click="toggleWordWrap"
-            >
-              <AlignLeft class="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              class="w-6"
-              :class="{
-                'bg-accent text-accent-foreground': editorMinimap,
-              }"
-              :aria-pressed="editorMinimap"
-              :aria-label="t('problem.layout.toggleMinimap')"
-              :title="t('problem.layout.toggleMinimap')"
-              @click="toggleMinimap"
-            >
-              <Scan class="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-
-            <div class="mx-0.5 h-3.5 w-px bg-border/70" />
-
-            <!-- Editor Settings Toolbar -->
-            <EditorToolbar
-              :language="editorLanguage"
-              @insert-template="handleInsertTemplate"
-            />
-          </div>
-
-          <div class="h-4 w-px bg-border/70" />
-
-          <!-- Group 3: Layout Window Actions -->
-          <div
-            class="flex items-center border border-border/60 bg-muted/60 p-0.5"
+            <AlignLeft class="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            class="size-7"
+            aria-controls="editor-tools"
+            :aria-expanded="toolsOpen"
+            :aria-label="t('problem.layout.editorTools')"
+            :title="t('problem.layout.editorTools')"
+            @click="toolsOpen = !toolsOpen"
           >
-            <Button
-              variant="ghost"
-              size="icon"
-              class="w-6"
-              :class="{
-                'bg-accent text-accent-foreground': isFullscreen,
-              }"
-              :aria-pressed="isFullscreen"
-              :aria-label="t('problem.layout.toggleFullscreen')"
-              :title="t('problem.layout.toggleFullscreen')"
-              @click="handleFullscreenToggle"
-            >
-              <Maximize2 class="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-          </div>
+            <Settings2 aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            class="size-7"
+            :class="{
+              'bg-accent text-accent-foreground': isFullscreen,
+            }"
+            :aria-pressed="isFullscreen"
+            :aria-label="t('problem.layout.toggleFullscreen')"
+            :title="t('problem.layout.toggleFullscreen')"
+            @click="handleFullscreenToggle"
+          >
+            <Maximize2 class="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
         </div>
+      </div>
+
+      <div
+        v-show="toolsOpen"
+        id="editor-tools"
+        class="flex shrink-0 items-center justify-end-safe gap-1 overflow-x-auto rounded-md bg-muted/60 p-1"
+      >
+        <Button
+          variant="ghost"
+          size="icon"
+          class="size-7 disabled:opacity-30"
+          :disabled="!canReset"
+          :aria-label="t('problem.layout.resetCode')"
+          :title="t('problem.layout.resetCode')"
+          @click="handleReset"
+        >
+          <RotateCcw class="h-3.5 w-3.5" aria-hidden="true" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          class="size-7"
+          :class="{
+            'bg-accent text-accent-foreground': editorMinimap,
+          }"
+          :aria-pressed="editorMinimap"
+          :aria-label="t('problem.layout.toggleMinimap')"
+          :title="t('problem.layout.toggleMinimap')"
+          @click="toggleMinimap"
+        >
+          <Scan class="h-3.5 w-3.5" aria-hidden="true" />
+        </Button>
+        <EditorToolbar
+          :language="editorLanguage"
+          @insert-template="handleInsertTemplate"
+        />
       </div>
 
       <CodeEditor
@@ -324,7 +318,7 @@ watch(
         :minimap="editorMinimap"
         :line-numbers="editorLineNumbers"
         :font-family="editorFontFamily"
-        class="flex-1 min-h-0"
+        class="min-h-40 flex-1"
       />
     </main>
   </div>

@@ -4,7 +4,8 @@ import { Badge } from "@ulticode/design-system/ui/badge";
 import { onMounted, ref, computed } from "vue";
 import { fetchUserSubmissions } from "@/api/submission";
 import type { SubmissionRecord } from "@/types/submission";
-import { formatDate } from "@/utils/datetime";
+import { formatMemory, formatRuntime } from "@/views/submissions/formatMetrics";
+import { formatDateTime } from "@/utils/datetime";
 import {
   CheckCircle2,
   XCircle,
@@ -74,35 +75,40 @@ const columns = computed<ColumnDef[]>(() => [
   {
     key: "problem",
     header: t("personal.submissions.problem"),
-    class: "w-[300px]",
-    headerClass: "w-[300px]",
+    class: "attempt-title whitespace-normal [overflow-wrap:anywhere]",
   },
   {
     key: "status",
     header: t("personal.submissions.status"),
+    class: "attempt-status",
   },
   {
     key: "language",
     header: t("personal.submissions.language"),
+    class: "whitespace-normal [overflow-wrap:anywhere]",
   },
   {
     key: "runtime",
     header: t("personal.submissions.runtime"),
+    class: "text-right tabular-nums",
+    headerClass: "text-right",
   },
   {
     key: "memory",
     header: t("personal.submissions.memory"),
+    class: "text-right tabular-nums",
+    headerClass: "text-right",
   },
   {
     key: "created_at",
     header: t("personal.submissions.submittedAt"),
-    class: "text-right",
+    class: "attempt-date text-right tabular-nums",
     headerClass: "text-right",
   },
   {
     key: "actions",
     header: "",
-    class: "w-10",
+    class: "attempt-action w-10",
     headerClass: "w-10",
   },
 ]);
@@ -194,7 +200,7 @@ onMounted(loadSubmissions);
       </Button>
     </div>
 
-    <div v-else class="space-y-4">
+    <div v-else class="attempts min-w-0 space-y-3">
       <DataTableToolbar
         v-model="searchQuery"
         :placeholder="
@@ -229,13 +235,13 @@ onMounted(loadSubmissions);
               class="font-medium text-foreground hover:text-primary transition-colors"
             >
               {{
-                (item as SubmissionRecord).problem?.title || "Unknown Problem"
+                item.problem?.title || t("personal.submissions.problem")
               }}
             </span>
             <span
               class="text-xs text-muted-foreground uppercase tracking-wider font-medium"
             >
-              ID: {{ (item as SubmissionRecord).id.substring(0, 8) }}
+              ID: {{ item.id.substring(0, 8) }}
             </span>
           </div>
         </template>
@@ -243,45 +249,39 @@ onMounted(loadSubmissions);
         <template #cell-status="{ item }">
           <Badge
             variant="outline"
-            class="gap-1.5 py-1 px-2"
-            :class="getStatusColorClass((item as SubmissionRecord).status)"
+            class="max-w-full gap-1.5 whitespace-normal px-2 py-1 [overflow-wrap:anywhere]"
+            :class="getStatusColorClass(item.status)"
           >
             <component
-              :is="getStatusIcon((item as SubmissionRecord).status)"
+              :is="getStatusIcon(item.status)"
               class="h-3.5 w-3.5"
             />
-            {{ getSubmissionLabel((item as SubmissionRecord).status) }}
+            {{ getSubmissionLabel(item.status) }}
           </Badge>
         </template>
 
         <template #cell-language="{ item }">
-          {{ (item as SubmissionRecord).language }}
+          {{ item.language }}
         </template>
 
         <template #cell-runtime="{ item }">
-          <div class="flex items-center gap-1.5 font-medium">
-            {{ (item as SubmissionRecord).runtime
-            }}<span class="text-xs text-muted-foreground uppercase">ms</span>
-          </div>
+          {{ formatRuntime(item.runtime) }}
         </template>
 
         <template #cell-memory="{ item }">
-          <div class="flex items-center gap-1.5 font-medium">
-            {{ (item as SubmissionRecord).memory
-            }}<span class="text-xs text-muted-foreground uppercase">mb</span>
-          </div>
+          {{ formatMemory(item.memory) }}
         </template>
 
         <template #cell-created_at="{ item }">
-          {{ formatDate((item as SubmissionRecord).created_at, locale) }}
+          {{ formatDateTime(item.submittedAt ?? item.created_at, locale) }}
         </template>
 
-        <template #cell-actions>
+        <template #cell-actions="{ item }">
           <Button
             variant="ghost"
             size="icon"
             class="w-8 group-hover:opacity-100"
-            :aria-label="t('common.actions.view')"
+            :aria-label="t('submission.actions.viewDetails') + ' #' + item.id"
           >
             <ChevronRight class="h-4 w-4" />
           </Button>
@@ -320,3 +320,67 @@ onMounted(loadSubmissions);
     </div>
   </PersonalPageShell>
 </template>
+
+<style scoped>
+.attempts {
+  container-type: inline-size;
+}
+
+@container (max-width: 54rem) {
+  .attempts :deep(table),
+  .attempts :deep(tbody) {
+    display: block;
+  }
+
+  .attempts :deep(thead) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .attempts :deep(tbody tr) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding-block: 0.75rem;
+  }
+
+  .attempts :deep(td) {
+    padding: 0;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+
+  .attempts :deep(.attempt-title) {
+    flex: 1 1 8rem;
+    font-size: 0.875rem;
+  }
+
+  .attempts :deep(.attempt-status) {
+    max-width: 48%;
+  }
+
+  .attempts :deep(.attempt-action) {
+    order: -1;
+    width: auto;
+  }
+
+  .attempts :deep(.attempt-title),
+  .attempts :deep(.attempt-status) {
+    order: -2;
+  }
+
+  .attempts :deep(tbody tr)::after {
+    content: "";
+    order: -1;
+    flex-basis: 100%;
+  }
+
+  .attempts :deep(.attempt-date) {
+    margin-inline-start: auto;
+  }
+}
+</style>

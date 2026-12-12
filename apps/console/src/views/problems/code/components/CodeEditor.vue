@@ -172,6 +172,7 @@ onMounted(async () => {
     fontSize: props.fontSize ?? 14,
     tabSize: props.tabSize ?? 2,
     lineNumbers: props.lineNumbers ?? "on",
+    lineNumbersMinChars: 3,
     wordWrap: props.wordWrap ? "on" : "off",
     theme:
       props.theme ??

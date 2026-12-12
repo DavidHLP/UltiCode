@@ -138,11 +138,12 @@ onBeforeUnmount(() => {
     <div
       class="flex items-center overflow-hidden rounded-lg focus:outline-none"
     >
-      <div class="relative group/nav-back flex items-center gap-2">
+      <div class="relative group/nav-back flex items-center gap-1">
         <!-- Run button with Tooltip -->
         <Tooltip :delay-duration="200">
           <TooltipTrigger as-child>
             <Button
+              variant="outline"
               :aria-label="t('problem.layout.runCode')"
               :aria-busy="bottomPanelStore.isRunning"
               :disabled="bottomPanelStore.isRunning"
@@ -152,7 +153,7 @@ onBeforeUnmount(() => {
               <Play
                 class="h-3.5 w-3.5 text-status-success-mark transition-transform duration-200"
                 :class="
-                  bottomPanelStore.isRunning ? 'animate-[spin_0.9s_linear]' : ''
+                  bottomPanelStore.isRunning ? 'motion-safe:animate-[spin_0.9s_linear]' : ''
                 "
               />
               <span class="truncate">{{ t("problem.layout.runCode") }}</span>
@@ -170,7 +171,6 @@ onBeforeUnmount(() => {
           </TooltipContent>
         </Tooltip>
 
-        <div class="h-6 w-px bg-border/40" />
 
         <!-- Submit button -->
         <Tooltip :delay-duration="200">
@@ -183,7 +183,7 @@ onBeforeUnmount(() => {
             >
               <CloudUpload
                 class="h-3.5 w-3.5 text-primary-foreground"
-                :class="isSubmitting && 'animate-bounce'"
+                :class="isSubmitting && 'motion-safe:animate-bounce'"
               />
               <span class="truncate text-primary-foreground">
                 {{

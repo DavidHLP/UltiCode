@@ -1,8 +1,9 @@
 export default {
+  navigation: "Main navigation",
   agent: "Agent",
   // Forum sidebar
   forum: {
-    platform: "Platform",
+    platform: "Community",
     home: "Home",
     popular: "Popular",
     explore: "Explore",
@@ -44,15 +45,17 @@ export default {
 
   // Personal sidebar
   personal: {
+    center: "My space",
+    overview: "Learning overview",
     account: "Account",
     profile: "Profile",
     accountSettings: "Account Settings",
     accountSettingsGeneral: "General",
     accountSettingsSecurity: "Security",
-    accountSettingsNotifications: "Notification Preferences",
+    accountSettingsNotifications: "Alert settings",
     activity: "Activity",
     submissions: "Submissions",
-    agent: "Agent workspace",
+    agent: "Agent",
     solutions: "Solutions",
     problemLists: "Problem Lists",
     forumPosts: "Forum Posts",

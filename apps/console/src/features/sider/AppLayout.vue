@@ -18,51 +18,61 @@ import {
 } from "@ulticode/design-system/ui/tooltip";
 import { Separator } from "@ulticode/design-system/ui/separator";
 import SearchBar from "@/components/search/SearchBar.vue";
-import type { RouteLocationRaw } from "vue-router";
+import {
+  Bot,
+  CircleUserRound,
+  LibraryBig,
+  MessagesSquare,
+  Trophy,
+} from "@lucide/vue";
+import { useAuthStore } from "@/stores/auth";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { computed } from "vue";
 
 const route = useRoute();
 const { t } = useI18n();
+const auth = useAuthStore();
 
-type NavItem = {
-  label: string;
-  to?: RouteLocationRaw;
-  activePath: string;
-  href?: string;
-  comingSoon?: boolean;
-};
+const navItems = computed(() =>
+  [
+    {
+      label: t("sidebar.problem.problemSet"),
+      to: "problemset",
+      section: "/problemset",
+      icon: LibraryBig,
+    },
+    {
+      label: t("sidebar.forum.platform"),
+      to: "forum-home",
+      section: "/forum",
+      icon: MessagesSquare,
+    },
+    {
+      label: t("sidebar.contest.contestSection"),
+      to: "contest-home",
+      section: "/contest",
+      icon: Trophy,
+    },
+    {
+      label: t("sidebar.agent"),
+      to: "agent-workspace",
+      section: "/agent",
+      icon: Bot,
+    },
+    {
+      label: t("sidebar.personal.center"),
+      to: "personal-dashboard",
+      section: "/personal",
+      icon: CircleUserRound,
+      requiresAuth: true,
+    },
+  ].filter((item) => !item.requiresAuth || auth.isAuthenticated),
+);
 
-const navItems = computed<NavItem[]>(() => [
-  {
-    label: t("sidebar.problem.problemSet"),
-    to: { name: "problemset" },
-    activePath: "/problemset",
-  },
-  {
-    label: t("sidebar.forum.platform"),
-    to: { name: "forum-home" },
-    activePath: "/forum",
-  },
-  {
-    label: t("sidebar.contest.contestSection"),
-    to: { name: "contest-list" },
-    activePath: "/contest",
-  },
-  {
-    label: t("sidebar.agent"),
-    to: { name: "agent-workspace" },
-    activePath: "/agent",
-  },
-]);
-
-const isActiveNav = (item: NavItem) => {
-  return (
-    route.path === item.activePath ||
-    route.path.startsWith(`${item.activePath}/`)
-  );
-};
+function isActiveNav(section: string) {
+  return route.path === section || route.path.startsWith(`${section}/`);
+}
 </script>
 
 <template>
@@ -80,44 +90,25 @@ const isActiveNav = (item: NavItem) => {
             </TooltipContent>
           </Tooltip>
           <Separator orientation="vertical" class="mr-2 hidden !h-4 md:block" />
-          <NavigationMenu class="hidden whitespace-nowrap md:flex">
-            <NavigationMenuList
-              class="flex h-full items-center gap-[var(--uc-layout-control-gap)]"
-            >
-              <NavigationMenuItem
-                v-for="item in navItems"
-                :key="item.label"
-                class="flex items-stretch"
-              >
+          <NavigationMenu
+            :aria-label="t('sidebar.navigation')"
+            :viewport="false"
+          >
+            <NavigationMenuList class="gap-1">
+              <NavigationMenuItem v-for="item in navItems" :key="item.to">
                 <NavigationMenuLink
-                  v-if="item.to"
-                  :as-child="true"
-                  :active="isActiveNav(item)"
-                  class="flex-row py-0"
+                  as-child
+                  :active="isActiveNav(item.section)"
+                  class="section-link h-9 flex-row justify-center whitespace-nowrap font-medium"
                 >
-                  <RouterLink :to="item.to">
-                    <span>{{ item.label }}</span>
-                    <span
-                      v-if="item.comingSoon"
-                      class="rounded-full border px-1.5 py-0.5 text-xs uppercase tracking-wide text-muted-foreground"
-                    >
-                      {{ t("common.labels.soon") }}
-                    </span>
-                  </RouterLink>
-                </NavigationMenuLink>
-                <NavigationMenuLink
-                  v-else
-                  :href="item.href"
-                  class="flex-row py-0"
-                  target="_self"
-                >
-                  <span>{{ item.label }}</span>
-                  <span
-                    v-if="item.comingSoon"
-                    class="rounded-full border px-1.5 py-0.5 text-xs uppercase tracking-wide text-muted-foreground"
+                  <RouterLink
+                    :to="{ name: item.to }"
+                    :aria-label="item.label"
+                    :title="item.label"
                   >
-                    {{ t("common.labels.soon") }}
-                  </span>
+                    <component :is="item.icon" aria-hidden="true" />
+                    <span>{{ item.label }}</span>
+                  </RouterLink>
                 </NavigationMenuLink>
               </NavigationMenuItem>
             </NavigationMenuList>
@@ -127,16 +118,58 @@ const isActiveNav = (item: NavItem) => {
           <SearchBar />
         </div>
       </header>
-      <main class="uc-page-main">
+      <div class="uc-page-main">
         <div class="uc-page-container">
           <router-view />
         </div>
-      </main>
+      </div>
     </SidebarInset>
   </SidebarProvider>
 </template>
 
 <style scoped>
+[data-slot="sidebar"] {
+  --sidebar-width: clamp(13rem, 19vw, 16rem);
+}
+
+.uc-app-header-context {
+  container-type: inline-size;
+  flex: 1;
+}
+
+.uc-page-main {
+  padding-block: min(1.25rem, var(--uc-layout-page-gutter));
+  padding-inline: min(2.25vw + 0.25rem, var(--uc-layout-page-gutter));
+}
+
+.section-link[data-active] {
+  color: var(--primary);
+  background: color-mix(in oklab, var(--primary) 10%, var(--card));
+}
+
+@container (width < 30rem) {
+  .section-link {
+    width: 2.25rem;
+  }
+
+  .section-link span {
+    display: none;
+  }
+}
+
+@container (30rem <= width < 38rem) {
+  .section-link :deep(svg) {
+    display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .uc-app-header {
+    padding-inline: 0.5rem;
+    gap: 0.25rem;
+  }
+}
+
 @media (min-width: 768px) and (max-width: 1023px) {
   .uc-app-header-actions :deep(.uc-header-search) {
     width: auto;

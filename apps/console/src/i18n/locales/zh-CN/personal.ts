@@ -432,7 +432,8 @@ export default {
 
   // Dashboard
   dashboard: {
-    title: "仪表盘",
+    title: "学习概览",
+    loadError: "部分学习数据加载失败。",
     welcomeBack: "欢迎回来，{name}！这是您的进度概览。",
     stats: {
       problemsSolved: "已解决问题",

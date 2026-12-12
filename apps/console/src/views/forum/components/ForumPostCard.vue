@@ -9,8 +9,24 @@ import {
 import { Badge } from "@ulticode/design-system/ui/badge";
 
 import { AspectRatio } from "@ulticode/design-system/ui/aspect-ratio";
-import { Link as LinkIcon } from "@lucide/vue";
-import { PostActions } from "@/components/edge-operations";
+import {
+  Link as LinkIcon,
+  Ellipsis,
+  MessageSquare,
+  Bookmark,
+  BookmarkCheck,
+  ThumbsUp,
+  ThumbsDown,
+  Share2,
+} from "@lucide/vue";
+import { Button } from "@ulticode/design-system/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from "@ulticode/design-system/ui/dropdown-menu";
 import { computed, ref, watch } from "vue";
 import { useAvatar } from "@/composables/useAvatar";
 import { RouterLink, useRouter } from "vue-router";
@@ -29,7 +45,7 @@ const { t, locale } = useI18n();
 
 const localStats = ref({
   ...(props.post.stats || {
-    comments: 0,
+    comments: props.post.commentCount ?? 0,
     likes: 0,
     dislikes: 0,
     saves: 0,
@@ -118,7 +134,7 @@ const media = computed(() => {
 });
 
 const commentsDisplay = computed(() =>
-  formatCount(localStats.value.comments ?? 0),
+  formatCount(localStats.value.comments ?? props.post.commentCount ?? 0),
 );
 
 const savesDisplay = computed(() => formatCount(localStats.value.saves ?? 0));
@@ -217,7 +233,7 @@ function handleCardClick(event: MouseEvent) {
   // Do not navigate if user clicked on any interactive element
   if (
     target.closest(
-      "a, button, [role='button'], input, select, textarea, video, audio, .avatar-trigger, .font-bold",
+      "a, button, [role='button'], input, select, textarea, video, audio",
     )
   ) {
     return;
@@ -228,198 +244,187 @@ function handleCardClick(event: MouseEvent) {
 </script>
 
 <template>
-  <div
-    class="rounded-xl border bg-card text-card-foreground hover:bg-muted/10 transition-all duration-300 hover:shadow-md hover:-translate-y-0.5 cursor-pointer"
+  <article
+    class="cursor-pointer px-3 py-3 sm:px-5 sm:py-4 hover:bg-muted/40 [overflow-wrap:anywhere]"
     @click="handleCardClick"
   >
-    <div class="flex gap-4 p-5 sm:p-6">
-      <div class="min-w-0 flex-1 space-y-3">
-        <!-- Header -->
-        <header
-          class="flex flex-wrap items-center gap-2 text-xs font-mono text-foreground dark:text-muted-foreground"
-        >
-          <Avatar
-            class="h-9 w-9 shrink-0 avatar-trigger cursor-pointer"
-            v-if="post.community?.icon"
-          >
-            <AvatarImage
-              :src="post.community.icon"
-              :alt="post.community.name"
-            />
-            <AvatarFallback>{{
-              post.community.name.charAt(0).toUpperCase()
-            }}</AvatarFallback>
-          </Avatar>
-          <Avatar class="h-9 w-9 shrink-0 avatar-trigger cursor-pointer" v-else>
-            <AvatarImage
-              :src="normalizedAvatar"
-              :alt="post.author?.username || 'user'"
-            />
-            <AvatarFallback>{{ userInitials }}</AvatarFallback>
-          </Avatar>
-          <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1">
-            <span
-              v-if="post.community"
-              class="max-w-full break-words font-bold text-primary hover:underline cursor-pointer"
-            >
-              r/{{ post.community.name }}
-            </span>
-            <span
-              v-else
-              class="max-w-full break-all font-bold text-foreground dark:text-muted-foreground hover:underline cursor-pointer"
-            >
-              u/{{ post.author?.username || "?" }}
-            </span>
-            <span class="text-muted-foreground/60">•</span>
-            <span class="whitespace-nowrap">{{ createdAgo }}</span>
-            <span v-if="post.community" class="text-muted-foreground/60"
-              >•</span
-            >
-            <span v-if="post.community" class="max-w-full break-all"
-              >{{ t("forum.post.postedBy") }} u/{{
-                post.author?.username || "?"
-              }}</span
-            >
-          </span>
-          <Badge
-            v-if="post.flair"
-            variant="secondary"
-            :class="[
-              'ml-auto sm:ml-2 rounded-lg px-2 py-0 text-xs h-5',
-              flairClasses[post.flair.type],
-            ]"
-          >
-            {{ props.post.flair?.text }}
-          </Badge>
-        </header>
-
-        <!-- Body -->
-        <section class="space-y-2">
+    <div class="flex items-start gap-2 sm:gap-4">
+      <div class="min-w-0 flex-1 space-y-1.5">
+        <h2 class="text-base font-semibold leading-snug text-foreground">
           <RouterLink
             :to="{ name: 'forum-thread', params: { postId: post.id } }"
-            class="block"
+            class="rounded-sm hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >{{ post.title }}</RouterLink
           >
-            <h3
-              class="text-base sm:text-lg font-bold leading-snug text-foreground hover:text-primary hover:underline transition-colors"
-            >
-              {{ post.title }}
-            </h3>
-          </RouterLink>
-
-          <!-- Text Content / Excerpt -->
+        </h2>
+        <!-- Text Content / Excerpt -->
+        <div
+          v-if="
+            post.excerpt &&
+            !(media?.kind === 'image' || media?.kind === 'video')
+          "
+          class="markdown-view"
+        >
           <div
-            v-if="
-              post.excerpt &&
-              !(media?.kind === 'image' || media?.kind === 'video')
+            class="text-sm leading-5 text-muted-foreground max-h-[3lh] overflow-hidden typeset typeset-docs prose-p:my-0 prose-headings:my-0 prose-ul:my-0 prose-ol:my-0 max-w-none"
+            v-html="renderMarkdown(post.excerpt)"
+          ></div>
+        </div>
+
+        <!-- Media -->
+        <div
+          v-if="media"
+          class="mt-2 overflow-hidden rounded-lg border border-input bg-muted/50"
+        >
+          <AspectRatio
+            v-if="media.kind === 'image'"
+            :ratio="media.ratio ?? 16 / 9"
+            class="w-full"
+          >
+            <img
+              :src="media.src"
+              :alt="media.alt ?? post.title"
+              class="h-full w-full object-contain bg-background/5"
+            />
+          </AspectRatio>
+
+          <div
+            v-else-if="media.kind === 'link'"
+            class="flex h-24 w-full overflow-hidden bg-background"
+          >
+            <div
+              class="flex-1 p-3 flex flex-col justify-between overflow-hidden"
+            >
+              <div class="text-sm font-medium truncate">
+                {{ media.title ?? media.url }}
+              </div>
+              <div class="text-xs text-muted-foreground truncate">
+                {{ media.description }}
+              </div>
+              <div class="flex items-center gap-1 text-xs text-primary">
+                <LinkIcon class="w-3 h-3" />
+                {{ media.domain }}
+              </div>
+            </div>
+            <div v-if="media.thumbnail" class="w-32 h-full bg-muted">
+              <img :src="media.thumbnail" class="w-full h-full object-cover" />
+            </div>
+          </div>
+
+          <div v-else-if="media.kind === 'video'" class="bg-background">
+            <AspectRatio :ratio="16 / 9">
+              <video
+                :src="media.src"
+                class="h-full w-full"
+                :poster="media.thumbnail"
+                controls
+                playsinline
+              />
+            </AspectRatio>
+          </div>
+
+          <div
+            v-else-if="
+              media.kind === 'text' || (media.markdown && media.markdown.length)
             "
             class="markdown-view"
           >
             <div
-              class="text-sm leading-relaxed text-muted-foreground max-h-[3lh] overflow-hidden typeset typeset-docs prose-p:my-0 prose-headings:my-0 prose-ul:my-0 prose-ol:my-0 max-w-none"
-              v-html="renderMarkdown(post.excerpt)"
+              class="typeset typeset-docs max-w-none max-h-[3lh] overflow-hidden text-sm leading-5"
+              v-html="renderMarkdown(media.markdown || media.body || '')"
             ></div>
           </div>
-
-          <!-- Media -->
-          <div
-            v-if="media"
-            class="mt-2 overflow-hidden rounded-lg border border-input bg-muted/50"
-          >
-            <AspectRatio
-              v-if="media.kind === 'image'"
-              :ratio="media.ratio ?? 16 / 9"
-              class="w-full"
-            >
-              <img
-                :src="media.src"
-                :alt="media.alt ?? post.title"
-                class="h-full w-full object-contain bg-background/5"
-              />
-            </AspectRatio>
-
-            <div
-              v-else-if="media.kind === 'link'"
-              class="flex h-24 w-full overflow-hidden bg-background"
-            >
-              <div
-                class="flex-1 p-3 flex flex-col justify-between overflow-hidden"
-              >
-                <div class="text-sm font-medium truncate">
-                  {{ media.title ?? media.url }}
-                </div>
-                <div class="text-xs text-muted-foreground truncate">
-                  {{ media.description }}
-                </div>
-                <div class="flex items-center gap-1 text-xs text-primary">
-                  <LinkIcon class="w-3 h-3" />
-                  {{ media.domain }}
-                </div>
-              </div>
-              <div v-if="media.thumbnail" class="w-32 h-full bg-muted">
-                <img
-                  :src="media.thumbnail"
-                  class="w-full h-full object-cover"
-                />
-              </div>
-            </div>
-
-            <div v-else-if="media.kind === 'video'" class="bg-background">
-              <AspectRatio :ratio="16 / 9">
-                <video
-                  :src="media.src"
-                  class="h-full w-full"
-                  :poster="media.thumbnail"
-                  controls
-                  playsinline
-                />
-              </AspectRatio>
-            </div>
-
-            <div
-              v-else-if="
-                media.kind === 'text' ||
-                (media.markdown && media.markdown.length)
-              "
-              class="markdown-view"
-            >
-              <div
-                class="typeset typeset-docs max-w-none p-3 text-sm leading-relaxed"
-                v-html="renderMarkdown(media.markdown || media.body || '')"
-              ></div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Footer (Buttons) -->
-        <div class="flex items-center gap-2 pt-1">
-          <PostActions
-            :vote="{
-              likes: voteCounts.likes,
-              dislikes: voteCounts.dislikes,
-              userVote: userVote,
-            }"
-            :config="{
-              comments: {
-                show: true,
-                count: commentsDisplay,
-                text: t('forum.comments.title'),
-                icon: 'message-square',
-              },
-              share: { show: true, text: t('forum.actions.share') },
-              save: {
-                show: true,
-                isSaved: post.isSaved,
-                count: savesDisplay,
-                text: t('forum.actions.save'),
-              },
-            }"
-            @vote="(type: 1 | -1) => emit('vote', post.id, type)"
-            @comment="handleCommentClick"
-            @share="handleShare"
-            @save="handleSave"
-          />
         </div>
+
+        <footer
+          class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
+        >
+          <Avatar class="size-5 shrink-0">
+            <AvatarImage
+              :src="post.community?.icon || normalizedAvatar"
+              alt=""
+            />
+            <AvatarFallback>{{
+              post.community?.icon
+                ? post.community.name.charAt(0).toUpperCase()
+                : userInitials
+            }}</AvatarFallback>
+          </Avatar>
+          <span v-if="post.community" class="font-medium text-foreground">{{
+            post.community.name
+          }}</span>
+          <span>{{ post.author?.username || "?" }}</span>
+          <time :datetime="post.createdAt" class="whitespace-nowrap">{{
+            createdAgo
+          }}</time>
+          <Badge
+            v-if="post.flair"
+            variant="secondary"
+            :class="[
+              'max-w-full truncate text-xs',
+              flairClasses[post.flair.type],
+            ]"
+          >
+            {{ post.flair.text }}
+          </Badge>
+        </footer>
+      </div>
+      <div class="flex shrink-0 items-center gap-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          class="min-w-14 gap-1.5 px-2 tabular-nums"
+          :aria-label="t('forum.comments.count', { count: commentsDisplay })"
+          @click="handleCommentClick"
+        >
+          <MessageSquare aria-hidden="true" />{{ commentsDisplay }}
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <Button
+              variant="ghost"
+              size="icon"
+              class="size-8 text-muted-foreground"
+              :aria-label="t('forum.actions.more')"
+            >
+              <Ellipsis aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" class="w-44">
+            <DropdownMenuItem @select="emit('vote', post.id, 1)">
+              <ThumbsUp
+                :class="{ 'fill-primary text-primary': userVote === 1 }"
+              />
+              {{ t("forum.actions.upvote") }}
+              <span class="ml-auto tabular-nums">{{
+                formatCount(voteCounts.likes)
+              }}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem @select="emit('vote', post.id, -1)">
+              <ThumbsDown
+                :class="{ 'fill-primary text-primary': userVote === -1 }"
+              />
+              {{ t("forum.actions.downvote") }}
+              <span class="ml-auto tabular-nums">{{
+                formatCount(voteCounts.dislikes)
+              }}</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem @select="handleSave">
+              <BookmarkCheck v-if="post.isSaved" /><Bookmark v-else />
+              {{
+                post.isSaved
+                  ? t("forum.actions.unsave")
+                  : t("forum.actions.save")
+              }}
+              <span class="ml-auto tabular-nums">{{ savesDisplay }}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem @select="handleShare">
+              <Share2 />{{ t("forum.actions.share") }}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
-  </div>
+  </article>
 </template>

@@ -45,6 +45,19 @@ export default {
     customLabel: "Custom Label",
     selectTags: "Select Post Tags",
     removeTag: "Remove tag {tag}",
+    template: `## Context
+
+Share the background briefly.
+
+## Details
+
+- What did you try?
+- What did you learn?
+
+## Question
+
+What are you looking for from the community?
+`,
     editorMarkdown: "Editor (Markdown)",
     livePreview: "Live Preview",
     untitled: "Untitled Post",
@@ -152,6 +165,7 @@ export default {
 
   // Actions
   actions: {
+    more: "More actions",
     upvote: "Upvote",
     downvote: "Downvote",
     save: "Save",

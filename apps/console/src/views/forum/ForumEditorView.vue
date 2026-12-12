@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { postContent } from "./postContent";
 import { useAuthStore } from "@/stores/auth";
 import { ref, onMounted, computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -52,25 +53,15 @@ const communities = ref<ForumCommunity[]>([]);
 const tags = ref<ForumTag[]>([]);
 
 const title = ref("");
-const excerpt = ref("");
+const body = ref<string>();
 const communityId = ref("");
 const flairType = ref<string | null>(null);
 const flairLabel = ref("");
 const selectedTags = ref<string[]>([]);
 
-const defaultTemplate = `## Context
-
-Share the background briefly.
-
-## Details
-
-- What did you try?
-- What did you learn?
-
-## Question
-
-What are you looking for from the community?
-`;
+const editorContent = computed(
+  () => body.value ?? (isEditMode.value ? "" : t("forum.post.template")),
+);
 
 const flairOptions = computed(() => [
   { value: "discussion", label: t("forum.flairs.discussion") },
@@ -82,7 +73,7 @@ const flairOptions = computed(() => [
 
 function applyPost(post: ForumPost) {
   title.value = post.title || "";
-  excerpt.value = post.excerpt || "";
+  body.value = postContent(post);
   communityId.value = post.community?.id || "";
   flairType.value = post.flair?.type ?? null;
   flairLabel.value = post.flair?.text ?? "";
@@ -123,7 +114,7 @@ async function handleSave() {
     toast.error(t("forum.messages.loginToPublish"));
     return;
   }
-  if (!title.value.trim() || !excerpt.value.trim() || !communityId.value) {
+  if (!title.value.trim() || !body.value?.trim() || !communityId.value) {
     toast.error(t("forum.messages.fillRequired"));
     return;
   }
@@ -131,8 +122,9 @@ async function handleSave() {
   try {
     const payload = {
       title: title.value.trim(),
-      excerpt: excerpt.value.trim(),
-      body: excerpt.value.trim(),
+      // The current forum service persists only excerpt, even on updates.
+      excerpt: body.value,
+      body: body.value,
       tags: selectedTags.value,
       flairType: flairType.value,
       flairLabel: flairLabel.value.trim() || undefined,
@@ -192,11 +184,11 @@ onMounted(loadData);
 
 <template>
   <div
-    class="flex min-h-dvh w-full flex-col bg-background animate-in fade-in duration-500 lg:h-dvh lg:overflow-hidden"
+    class="flex min-h-dvh w-full flex-col bg-background lg:h-dvh lg:overflow-auto"
   >
     <!-- Header -->
     <header
-      class="sticky top-0 flex h-16 flex-shrink-0 items-center border-b border-input bg-card px-6 gap-4 shadow-sm z-10"
+      class="sticky top-0 flex h-14 shrink-0 items-center border-b bg-card px-3 sm:px-6 gap-2 sm:gap-4 z-10"
     >
       <Button
         variant="ghost"
@@ -212,7 +204,7 @@ onMounted(loadData);
       <Separator orientation="vertical" class="h-6" />
 
       <div class="flex items-center gap-2 flex-1">
-        <h2 class="text-sm font-black uppercase tracking-widest text-primary">
+        <h2 class="text-base font-semibold tracking-tight">
           {{
             isEditMode ? t("forum.post.editPost") : t("forum.post.createPost")
           }}
@@ -237,15 +229,15 @@ onMounted(loadData);
     </header>
 
     <!-- Main Content -->
-    <main class="flex flex-1 overflow-hidden">
+    <main class="flex flex-1 min-h-fit">
       <div class="flex w-full flex-col overflow-hidden">
         <!-- Meta Section -->
-        <div
-          class="flex flex-shrink-0 flex-col gap-4 px-6 py-6 bg-muted/10 border-b border-input/20"
-        >
-          <div class="max-w-[1600px] mx-auto w-full space-y-4">
+        <div class="shrink-0 px-3 sm:px-6 py-3 border-b">
+          <div class="max-w-[1600px] mx-auto w-full space-y-3">
             <Input
               v-model="title"
+              :aria-label="t('forum.post.title')"
+              class="font-semibold md:text-base"
               :placeholder="t('forum.post.titlePlaceholder')"
             />
 
@@ -324,9 +316,7 @@ onMounted(loadData);
                   <div
                     class="shrink-0 rounded-t-lg border-b border-border px-4 py-3 bg-muted/30"
                   >
-                    <h4
-                      class="text-xs font-black uppercase tracking-widest text-muted-foreground"
-                    >
+                    <h4 class="text-sm font-medium text-muted-foreground">
                       {{ t("forum.post.selectTags") }}
                     </h4>
                   </div>
@@ -383,9 +373,9 @@ onMounted(loadData);
         </div>
 
         <!-- Editor Section -->
-        <div class="flex-1 px-6 pt-6 pb-6 overflow-hidden">
+        <div class="flex-1 min-h-[380px] px-3 sm:px-6 py-4">
           <div
-            class="max-w-[1600px] mx-auto h-full grid grid-cols-1 lg:grid-cols-2 gap-6"
+            class="max-w-[1600px] mx-auto h-full grid grid-cols-1 lg:grid-cols-2 gap-4"
           >
             <div
               class="flex flex-col h-full overflow-hidden border border-input rounded-lg bg-card shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-ring transition-all"
@@ -393,15 +383,15 @@ onMounted(loadData);
               <div
                 class="flex items-center border-b bg-muted/30 px-4 h-10 shrink-0"
               >
-                <span
-                  class="text-xs font-black uppercase tracking-widest text-muted-foreground"
-                  >{{ t("forum.post.editorMarkdown") }}</span
-                >
+                <span class="text-sm font-medium text-muted-foreground">{{
+                  t("forum.post.editorMarkdown")
+                }}</span>
               </div>
-              <div class="flex-1 overflow-hidden p-2">
+              <div class="flex-1 overflow-hidden">
                 <MarkdownEdit
-                  v-model="excerpt"
-                  :default-value="defaultTemplate"
+                  :model-value="editorContent"
+                  hide-header
+                  @update:model-value="body = $event"
                 />
               </div>
             </div>
@@ -412,17 +402,18 @@ onMounted(loadData);
               <div
                 class="flex items-center border-b bg-muted/30 px-4 h-10 shrink-0"
               >
-                <span
-                  class="text-xs font-black uppercase tracking-widest text-muted-foreground"
-                  >{{ t("forum.post.livePreview") }}</span
-                >
+                <span class="text-sm font-medium text-muted-foreground">{{
+                  t("forum.post.livePreview")
+                }}</span>
               </div>
-              <div class="flex-1 overflow-y-auto p-8">
+              <div class="flex-1 overflow-auto p-5">
                 <div class="typeset typeset-docs max-w-none">
-                  <h1 class="text-3xl font-black mb-6">
+                  <h1
+                    class="text-2xl font-semibold mb-4 [overflow-wrap:anywhere]"
+                  >
                     {{ title || t("forum.post.untitled") }}
                   </h1>
-                  <MarkdownView :content="excerpt || defaultTemplate" />
+                  <MarkdownView :content="editorContent" />
                 </div>
               </div>
             </div>

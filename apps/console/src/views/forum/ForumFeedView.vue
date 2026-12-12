@@ -20,7 +20,12 @@ import {
 } from "@/api/forum";
 import { Input } from "@ulticode/design-system/ui/input";
 import { Button } from "@ulticode/design-system/ui/button";
-import { Search, Plus } from "@lucide/vue";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@ulticode/design-system/ui/popover";
+import { Info, Search, Plus } from "@lucide/vue";
 import {
   Select,
   SelectContent,
@@ -231,95 +236,124 @@ function handlePostSave(postId: string, isSaved: boolean) {
 </script>
 
 <template>
-  <div
-    class="@container/forum mx-auto w-full max-w-7xl min-w-0 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500"
-  >
-    <div class="grid min-w-0 grid-cols-1 items-start gap-6 @3xl/forum:grid-cols-[minmax(0,1fr)_18rem]">
-    <!-- Main Feed -->
-    <main class="w-full min-w-0 flex-1 space-y-6">
-      <div
-        class="flex flex-col gap-3 rounded-xl border bg-card text-card-foreground bg-card px-2 py-4 sm:p-4 sm:flex-row sm:items-center sm:justify-between shadow-sm"
-      >
-        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-          <div class="relative min-w-0 flex-1 basis-full max-w-md sm:basis-56">
-            <Search
-              class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-            />
-            <Input
-              v-model="searchQuery"
-              :placeholder="t('forum.list.searchPlaceholder')"
-              class="pl-9"
-            />
-          </div>
-          <Select v-model="quickFilter">
-            <SelectTrigger
-              :aria-label="t('forum.list.sort')"
-              class="w-full shrink-0 sm:w-40"
-            >
-              <SelectValue :placeholder="t('forum.list.sort')">{{
-                quickFilterLabel
-              }}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup
-                ><SelectItem
-                  v-for="filter in quickFilters"
-                  :key="filter.value"
-                  :value="filter.value"
-                >
-                  {{ t(`forum.sort.${filter.value}`) }}
-                </SelectItem></SelectGroup
-              >
-            </SelectContent>
-          </Select>
-        </div>
-        <Button class="px-6 gap-2" @click="handleCreatePost">
-          <Plus class="h-4 w-4" />
-          {{ t("forum.list.newPost") }}
-        </Button>
-      </div>
-      <div v-if="isLoading" class="space-y-4">
-        <ForumPostSkeleton v-for="i in 3" :key="i" />
-      </div>
-      <div
-        v-else-if="loadError"
-        role="alert"
-        class="space-y-3 rounded-xl border bg-card p-6 text-center"
-      >
-        <p class="text-muted-foreground">{{ t("forum.list.loadFailed") }}</p>
-        <Button variant="outline" @click="reloadPosts">{{
-          t("common.actions.retry")
-        }}</Button>
-      </div>
-      <div v-else class="space-y-4">
-        <p
-          v-if="filteredPosts.length === 0"
-          role="status"
-          class="rounded-xl border bg-card p-6 text-center text-muted-foreground [overflow-wrap:anywhere]"
+  <div class="@container/forum mx-auto w-full max-w-7xl min-w-0 pb-10">
+    <div
+      class="grid min-w-0 grid-cols-1 items-start gap-5"
+      :class="{
+        '@3xl/forum:grid-cols-[minmax(0,1fr)_16rem]': currentCommunity,
+      }"
+    >
+      <!-- Main Feed -->
+      <main class="@container/feed w-full min-w-0 space-y-4">
+        <header
+          class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 @xl/feed:grid-cols-[minmax(0,1fr)_minmax(17rem,50%)_auto]"
         >
-          {{
-            searchQuery.trim()
-              ? t("common.search.noResults", { query: searchQuery.trim() })
-              : t("forum.list.noPosts")
-          }}
-        </p>
-        <ForumPostCard
-          v-for="post in filteredPosts"
-          :key="post.id"
-          :post="post"
-          @vote="handlePostVote"
-          @save="handlePostSave"
-        />
-      </div>
-    </main>
+          <div class="flex min-w-0 items-center gap-1">
+            <h1
+              class="text-xl font-semibold tracking-tight [overflow-wrap:anywhere]"
+            >
+              {{ currentCommunity?.name || t("forum.list.title") }}
+            </h1>
+            <Popover v-if="!currentCommunity">
+              <PopoverTrigger as-child>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  class="size-8 text-muted-foreground"
+                  :aria-label="t('forum.sidebar.aboutCommunity')"
+                >
+                  <Info aria-hidden="true" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" class="text-sm">{{
+                t("forum.sidebar.welcome")
+              }}</PopoverContent>
+            </Popover>
+          </div>
+          <div
+            class="col-span-2 row-start-2 flex min-w-0 items-center gap-2 @xl/feed:col-span-1 @xl/feed:row-start-auto"
+          >
+            <div class="relative min-w-0 flex-1">
+              <Search
+                class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+              />
+              <Input
+                v-model="searchQuery"
+                :aria-label="t('forum.list.searchPlaceholder')"
+                :placeholder="t('forum.list.searchPlaceholder')"
+                class="pl-9"
+              />
+            </div>
+            <Select v-model="quickFilter">
+              <SelectTrigger
+                :aria-label="t('forum.list.sort')"
+                class="w-28 shrink-0 @2xl/feed:w-36"
+              >
+                <SelectValue :placeholder="t('forum.list.sort')">{{
+                  quickFilterLabel
+                }}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup
+                  ><SelectItem
+                    v-for="filter in quickFilters"
+                    :key="filter.value"
+                    :value="filter.value"
+                  >
+                    {{ t(`forum.sort.${filter.value}`) }}
+                  </SelectItem></SelectGroup
+                >
+              </SelectContent>
+            </Select>
+          </div>
+          <Button class="gap-2 px-4" @click="handleCreatePost">
+            <Plus class="h-4 w-4" />
+            {{ t("forum.list.newPost") }}
+          </Button>
+        </header>
+        <div v-if="isLoading" class="divide-y rounded-xl border bg-card">
+          <ForumPostSkeleton v-for="i in 3" :key="i" />
+        </div>
+        <div
+          v-else-if="loadError"
+          role="alert"
+          class="space-y-3 rounded-xl border bg-card p-6 text-center"
+        >
+          <p class="text-muted-foreground">{{ t("forum.list.loadFailed") }}</p>
+          <Button variant="outline" @click="reloadPosts">{{
+            t("common.actions.retry")
+          }}</Button>
+        </div>
+        <div v-else class="divide-y rounded-xl border bg-card">
+          <p
+            v-if="filteredPosts.length === 0"
+            role="status"
+            class="p-6 text-center text-muted-foreground [overflow-wrap:anywhere]"
+          >
+            {{
+              searchQuery.trim()
+                ? t("common.search.noResults", { query: searchQuery.trim() })
+                : t("forum.list.noPosts")
+            }}
+          </p>
+          <ForumPostCard
+            v-for="post in filteredPosts"
+            :key="post.id"
+            :post="post"
+            @vote="handlePostVote"
+            @save="handlePostSave"
+          />
+        </div>
+      </main>
 
-    <!-- Right Sidebar -->
-    <ForumSidebar
-      class="!hidden !w-full @3xl/forum:!block @3xl/forum:sticky @3xl/forum:top-20"
-      :community="currentCommunity"
-      :rules="communityRules"
-      :links="communityLinks"
-    />
+      <!-- Right Sidebar -->
+      <ForumSidebar
+        v-if="currentCommunity"
+        class="@3xl/forum:sticky @3xl/forum:top-20"
+        :community="currentCommunity"
+        :rules="communityRules"
+        :links="communityLinks"
+      />
     </div>
   </div>
 </template>

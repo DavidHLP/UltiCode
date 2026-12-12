@@ -1,8 +1,9 @@
 export default {
+  navigation: "主导航",
   agent: "Agent",
   // Forum sidebar
   forum: {
-    platform: "平台",
+    platform: "社区",
     home: "首页",
     popular: "热门",
     explore: "探索",
@@ -44,6 +45,8 @@ export default {
 
   // Personal sidebar
   personal: {
+    center: "个人中心",
+    overview: "学习概览",
     account: "账户",
     profile: "个人资料",
     accountSettings: "账户设置",

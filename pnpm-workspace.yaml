@@ -9,10 +9,12 @@ packages:
   - "packages/*"
 overrides:
   # Keep shared auto-installed peers on the patched Vue I18n line.
-  vue-i18n: 11.4.18
+  vue-i18n: 11.4.24
   # Remove css/source-map-resolve and its vulnerable URI decoder.
   stylus: 0.59.0
-  dompurify: 3.4.17
+  dompurify: 3.5.0
+  # sockjs-client pulls in faye-websocket, which otherwise resolves the vulnerable 0.7 line.
+  faye-websocket@0.11.4>websocket-driver: 0.8.3
   follow-redirects: 1.16.2
   markdown-it: 15.0.3
   # Patch transitive CLI/parser dependencies without crossing consumer majors.

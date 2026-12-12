@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import {
   SidebarGroup,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
   SidebarMenuSub,
   SidebarMenuSubItem,
   SidebarMenuSubButton,
@@ -56,7 +59,8 @@ const isItemActive = (item: SidebarItem): boolean => {
     const scope = route.query.scope === "local" ? "local" : "global";
     return item.url === `/contest/${scope}-ranking`;
   }
-  if (item.children?.length || isExactUrl(item.url)) return route.path === item.url;
+  if (item.children?.length || isExactUrl(item.url))
+    return route.path === item.url;
   return route.path === item.url || route.path.startsWith(item.url + "/");
 };
 
@@ -74,7 +78,26 @@ const getItemIconColorClass = (item: SidebarItem) => {
 <template>
   <div>
     <SidebarGroup v-for="section in visibleSections" :key="section.name">
+      <SidebarMenu v-if="section.direct" :aria-label="t(section.name)">
+        <SidebarMenuItem v-for="item in section.items" :key="item.title">
+          <SidebarMenuButton
+            as-child
+            :is-active="isItemActive(item)"
+            :tooltip="itemLabel(item)"
+          >
+            <RouterLink :to="item.url || '#'" :aria-label="itemLabel(item)">
+              <component
+                :is="item.icon"
+                v-if="item.icon"
+                :class="getItemIconColorClass(item)"
+              />
+              <span>{{ itemLabel(item) }}</span>
+            </RouterLink>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
       <SidebarBranch
+        v-else
         :title="t(section.name)"
         :icon="section.items[0]?.icon"
         :contains-active="section.items.some(containsActiveItem)"

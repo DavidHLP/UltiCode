@@ -111,11 +111,14 @@ function buildLayoutConfig(
 
 function getLeetLayoutConfig(t: (key: string) => string, isContest: boolean) {
   const groups = createInitialHeaderGroups(t, isContest);
+  // Choose initial proportions only. Resizing must not undo a user's drag.
+  const editorWidth = window.innerWidth < 1152 ? 63 : 55;
+  const editorHeight = window.innerHeight < 800 ? 68 : 62;
   const children: LayoutNodeType[] = [
     {
       id: "programming-left",
       type: "leaf",
-      size: 55,
+      size: 100 - editorWidth,
       groupId: "problem-info",
       groupMetadata: {
         id: "problem-info",
@@ -125,13 +128,13 @@ function getLeetLayoutConfig(t: (key: string) => string, isContest: boolean) {
     {
       id: "programming-right",
       type: "container",
-      size: 45,
+      size: editorWidth,
       direction: "vertical",
       children: [
         {
           id: "programming-right-top",
           type: "leaf",
-          size: 50,
+          size: editorHeight,
           groupId: "code-editor",
           groupMetadata: {
             id: "code-editor",
@@ -141,7 +144,7 @@ function getLeetLayoutConfig(t: (key: string) => string, isContest: boolean) {
         {
           id: "programming-right-bottom",
           type: "leaf",
-          size: 50,
+          size: 100 - editorHeight,
           groupId: "test-info",
           groupMetadata: {
             id: "test-info",

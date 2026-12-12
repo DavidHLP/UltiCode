@@ -36,7 +36,7 @@ export default {
     heatmapTitle: "Submission Heatmap",
     heatmapSubtitle: "Your activity across the platform over the last year.",
     recentActivity: "Recent Activity",
-    viewAllSubmissions: "VIEW ALL SUBMISSIONS",
+    viewAllSubmissions: "View all submissions",
     overallProgress: "OVERALL",
     totalProblems: "Total problems completed",
     authenticationRequired: "Authentication Required",
@@ -489,7 +489,8 @@ export default {
 
   // Dashboard
   dashboard: {
-    title: "Dashboard",
+    title: "Learning overview",
+    loadError: "Some learning data could not be loaded.",
     welcomeBack: "Welcome back, {name}! Here's your progress overview.",
     stats: {
       problemsSolved: "Problems Solved",

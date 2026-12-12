@@ -123,7 +123,7 @@ async function handleRandom() {
 
 <template>
   <div class="flex min-w-0 flex-1 items-center">
-    <ul class="relative ml-2.5 mr-2 flex h-10 flex-none items-center">
+    <ul class="relative mr-2 flex h-10 flex-none items-center">
       <RouterLink to="/" class="mr-2 self-center" aria-label="UltiCode">
         <div class="mb-0.5 pl-1">
           <Code2 class="size-5" aria-hidden="true" />
@@ -143,7 +143,7 @@ async function handleRandom() {
     <template v-if="isContestMode && contestCtx?.contest.value">
       <RouterLink
         :to="`/contest/${contestCtx.contest.value.slug}`"
-        class="px-2.5 gap-1.5"
+        class="flex min-w-0 items-center gap-1.5 px-2"
         :data-testid="'back-to-contest-header-link'"
       >
         <ArrowLeft class="h-4 w-4" />
@@ -159,7 +159,8 @@ async function handleRandom() {
           <Tooltip :delay-duration="200">
             <TooltipTrigger as-child>
               <Button
-                class="px-2.5 gap-1.5"
+                variant="secondary"
+                class="gap-1.5 px-2"
                 role="button"
                 data-state="closed"
                 @click="toggleSidePanel"
@@ -218,7 +219,7 @@ async function handleRandom() {
     <!-- Previous problem button with Tooltip -->
     <Tooltip :delay-duration="200">
       <TooltipTrigger as-child>
-        <Button class="w-8 p-0" :disabled="!prevSlug">
+        <Button variant="ghost" class="w-8 p-0" :aria-label="t('problem.layout.previousProblem')" :disabled="!prevSlug" :as-child="!!prevSlug">
           <RouterLink
             v-if="prevSlug"
             :to="{
@@ -233,7 +234,7 @@ async function handleRandom() {
               // next page.
               query: $route.query,
             }"
-            class="flex items-center justify-center w-full h-full text-current"
+            class="flex items-center justify-center text-current"
           >
             <ChevronLeft class="h-4 w-4" />
           </RouterLink>
@@ -259,7 +260,7 @@ async function handleRandom() {
     <!-- Next problem button with Tooltip -->
     <Tooltip :delay-duration="200">
       <TooltipTrigger as-child>
-        <Button class="w-8 p-0" :disabled="!nextSlug">
+        <Button variant="ghost" class="w-8 p-0" :aria-label="t('problem.layout.nextProblem')" :disabled="!nextSlug" :as-child="!!nextSlug">
           <RouterLink
             v-if="nextSlug"
             :to="{
@@ -271,7 +272,7 @@ async function handleRandom() {
               // hidden.
               query: $route.query,
             }"
-            class="flex items-center justify-center w-full h-full text-current"
+            class="flex items-center justify-center text-current"
           >
             <ChevronRight class="h-4 w-4" />
           </RouterLink>
@@ -306,7 +307,7 @@ async function handleRandom() {
       <Separator orientation="vertical" class="h-7 w-px flex-none" />
       <Tooltip :delay-duration="200">
         <TooltipTrigger as-child>
-          <Button class="w-8 p-0" @click="handleRandom">
+          <Button variant="ghost" class="w-8 p-0" :aria-label="t('problem.layout.randomProblem')" @click="handleRandom">
             <Shuffle class="h-4 w-4" />
           </Button>
         </TooltipTrigger>

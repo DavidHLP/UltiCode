@@ -49,17 +49,17 @@ const isLive = computed(() => contestStatus.value === "RUNNING");
 
 // Card classes based on variant
 const cardClasses = computed(() => {
-  const base = "h-full cursor-pointer transition-all";
+  const base = "h-full cursor-pointer motion-safe:transition-shadow";
 
   if (props.variant === "featured") {
-    return `${base} hover:scale-[1.02] hover:shadow-xl border-0`;
+    return `${base} motion-safe:hover:scale-[1.02] hover:shadow-xl border-0`;
   }
 
   if (props.variant === "compact") {
     return `${base} hover:shadow-md`;
   }
 
-  return `${base} hover:shadow-lg`;
+  return `${base} hover:ring-primary/50`;
 });
 </script>
 
@@ -73,15 +73,17 @@ const cardClasses = computed(() => {
     class="block h-full rounded-xl text-inherit no-underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
   >
     <Card :class="cardClasses">
-      <CardContent class="flex flex-1 flex-col p-5">
-        <div class="flex flex-1 flex-col gap-4">
+      <CardContent class="flex flex-1 flex-col">
+        <div class="flex flex-1 flex-col gap-3">
           <!-- Header: Title and Status -->
           <div class="flex items-start justify-between gap-3">
             <div class="space-y-1 min-w-0 flex-1">
               <p class="text-xs text-muted-foreground uppercase tracking-wide">
                 {{ contestType }}
               </p>
-              <h3 class="break-words text-lg font-semibold leading-tight">
+              <h3
+                class="[overflow-wrap:anywhere] text-lg font-semibold leading-tight"
+              >
                 {{ contest.title }}
               </h3>
             </div>
@@ -94,7 +96,7 @@ const cardClasses = computed(() => {
 
           <!-- Info Row -->
           <div
-            class="mt-auto grid grid-cols-2 gap-3 text-sm text-muted-foreground"
+            class="mt-auto grid grid-cols-2 gap-2 text-sm text-muted-foreground"
           >
             <div class="col-span-2 flex min-w-0 items-center gap-2">
               <Calendar class="h-4 w-4 shrink-0" />
@@ -141,7 +143,7 @@ const cardClasses = computed(() => {
           </div>
 
           <!-- Action Button -->
-          <div class="pt-2">
+          <div class="mt-auto">
             <Button
               as="span"
               size="sm"

@@ -1,53 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import type { NotificationItem, NotificationType } from "@/types/notification";
 import type { NotificationDisplay } from "../useNotificationI18n";
 
-// Build a translation table covering the keys exercised by the composable.
-// Anything not in the table resolves to the key itself, which mirrors
-// vue-i18n's behavior for missing keys and lets us assert lookup behavior.
-const translations: Record<string, string> = {
-  // submission status
-  "personal.notifications.templates.submission.status.Accepted": "通过",
-  "personal.notifications.templates.submission.status.Pending": "等待中",
-  // submission template
-  "personal.notifications.templates.submission.title": "提交判题: {status}",
-  "personal.notifications.templates.submission.body": "题目: {problemTitle}",
-  // achievement
-  "personal.notifications.templates.achievement.title": "获得成就",
-  "personal.notifications.templates.achievement.body": "你解锁了一个新徽章。",
-  // follow
-  "personal.notifications.templates.follow.title": "{username} 关注了你",
-  // contest reminder
-  "personal.notifications.templates.contest_reminder.title24h":
-    "比赛「{contestTitle}」还有 24 小时开始",
-  "personal.notifications.templates.contest_reminder.title1h":
-    "比赛「{contestTitle}」还有 1 小时开始",
-  "personal.notifications.templates.contest_reminder.body": "请做好参赛准备。",
-  // contest
-  "personal.notifications.templates.contest.title": "比赛更新: {contestTitle}",
-  // comment / reply / mention / upvote
-  "personal.notifications.templates.comment.title": "{username} 评论了你的帖子",
-  "personal.notifications.templates.reply.title": "{username} 回复了你",
-  "personal.notifications.templates.mention.title": "{username} 提到了你",
-  "personal.notifications.templates.upvote.title": "{username} 赞了你的帖子",
-  // system
-  "personal.notifications.templates.system.title": "系统通知",
-  "personal.notifications.templates.system.body": "",
-};
-
-vi.mock("vue-i18n", () => ({
-  useI18n: () => ({
-    t: (key: string, params?: Record<string, unknown>) => {
-      const template = translations[key] ?? key;
-      if (!params) return template;
-      return template.replace(/\{(\w+)\}/g, (_, name) => {
-        const v = params[name];
-        return v === undefined || v === null ? `{${name}}` : String(v);
-      });
-    },
-  }),
-}));
-
+import { createI18n } from "vue-i18n";
+import { mount } from "@vue/test-utils";
+import zh from "@/i18n/locales/zh-CN/personal";
+import en from "@/i18n/locales/en-US/personal";
 import { useNotificationI18n } from "../useNotificationI18n";
 
 function makeNotification(
@@ -67,11 +25,31 @@ function makeNotification(
   };
 }
 
+function mountDisplay(locale: string) {
+  const i18n = createI18n({
+    legacy: false,
+    locale,
+    fallbackLocale: false,
+    missingWarn: false,
+    messages: { "zh-CN": { personal: zh }, "en-US": { personal: en } },
+  });
+  const wrapper = mount(
+    {
+      setup: useNotificationI18n,
+      render: () => null,
+    },
+    { global: { plugins: [i18n] } },
+  );
+  const display = wrapper.vm.display;
+  wrapper.unmount();
+  return display;
+}
+
 describe("useNotificationI18n", () => {
   let display: (n: NotificationItem) => NotificationDisplay;
 
   beforeEach(() => {
-    display = useNotificationI18n().display;
+    display = mountDisplay("zh-CN");
   });
 
   describe("type normalization", () => {
@@ -207,6 +185,21 @@ describe("useNotificationI18n", () => {
   });
 
   describe("contest_reminder branch", () => {
+    it("renders English reminders and falls back to the original when translations are missing", () => {
+      const reminder = makeNotification({
+        type: "CONTEST_REMINDER",
+        metadata: { contestTitle: "Weekly Cup", reminderType: "1h" },
+      });
+      expect(mountDisplay("en-US")(reminder)).toEqual({
+        title: "Contest 'Weekly Cup' starts in 1 hour",
+        body: "Get ready to compete.",
+      });
+      expect(mountDisplay("missing")(reminder)).toEqual({
+        title: "raw title",
+        body: "raw body",
+      });
+    });
+
     it("uses title24h for 24-hour reminder with metadata", () => {
       const result = display(
         makeNotification({

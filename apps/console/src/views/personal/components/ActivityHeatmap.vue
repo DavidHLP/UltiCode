@@ -8,54 +8,55 @@ import {
   TooltipTrigger,
 } from "@ulticode/design-system/ui/tooltip";
 
-// Generate mock data for the last 365 days
-const props = defineProps<{
-  data?: { date: string; level: number }[];
-}>();
+import type { HeatmapPoint } from "@/types/userStats";
 
-const { t } = useI18n();
+const props = defineProps<{ data: HeatmapPoint[] }>();
+const { t, locale } = useI18n();
 
-const activityData = computed(() => {
-  if (props.data && props.data.length > 0) {
-    // Fill in missing days for the last year with 0
-    const fullData: { date: string; level: number }[] = [];
-    const today = new Date();
-    // Start from 365 days ago, fill forward in chronological order
-    // (oldest first → today last) so grid-flow-col renders left=old, right=new.
-    for (let i = 364; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split("T")[0];
-      if (dateStr) {
-        const existing = props.data.find((item) => item.date === dateStr);
-        fullData.push({
-          date: dateStr,
-          level: existing ? existing.level : 0,
-        });
-      }
-    }
-    return fullData;
-  }
+const weekdays = computed(() => {
+  const format = new Intl.DateTimeFormat(locale.value, {
+    weekday: "short",
+    timeZone: "UTC",
+  });
+  return [0, 2, 4, 6].map((day) => ({
+    label: format.format(Date.UTC(2024, 0, 7 + day)),
+    row: day + 2,
+  }));
+});
 
-  // Fallback if no data provided (e.g. loading or empty) - empty grid in
-  // chronological order (oldest first). Without reverse(), the previous
-  // implementation pushed today→i=364 then back, which grid-flow-col would
-  // render in a confusing reversed date order.
-  const emptyData: { date: string; level: number }[] = [];
+const days = computed(() => {
+  const levels = new Map(props.data.map(({ date, level }) => [date, level]));
+  const labels = [
+    t("personal.dashboard.heatmap.noActivity"),
+    t("personal.dashboard.heatmap.levelOne"),
+    t("personal.dashboard.heatmap.levelTwo"),
+    t("personal.dashboard.heatmap.levelThree"),
+    t("personal.dashboard.heatmap.levelFour"),
+  ];
+  const month = new Intl.DateTimeFormat(locale.value, { month: "short" });
   const today = new Date();
-  for (let i = 364; i >= 0; i--) {
-    const date = new Date(today);
-    date.setDate(date.getDate() - i);
-    const dateStr = date.toISOString().split("T")[0];
-    if (dateStr) {
-      emptyData.push({
-        date: dateStr,
-        level: 0,
-      });
-    }
-  }
+  const start = new Date(today);
+  start.setDate(start.getDate() - 364);
 
-  return emptyData;
+  return Array.from({ length: 365 }, (_, index) => {
+    const day = new Date(start);
+    day.setDate(start.getDate() + index);
+    const date = [
+      day.getFullYear(),
+      String(day.getMonth() + 1).padStart(2, "0"),
+      String(day.getDate()).padStart(2, "0"),
+    ].join("-");
+    const level = levels.get(date) ?? 0;
+    const week = Math.floor((index + start.getDay()) / 7) + 1;
+    return {
+      date,
+      level,
+      week,
+      row: day.getDay() + 2,
+      month: day.getDate() === 1 && week <= 51 ? month.format(day) : "",
+      label: `${date} · ${labels[level] ?? labels[0]}`,
+    };
+  });
 });
 
 // Activity magnitude uses a single semantic ramp in both color modes.
@@ -73,77 +74,76 @@ const getColorClass = (level: number) => {
       return "bg-[color-mix(in_oklch,var(--card)_85%,var(--foreground))] dark:bg-[color-mix(in_oklch,var(--card)_40%,var(--foreground))]";
   }
 };
-
-const months = computed(() => [
-  t("common.months.jan"),
-  t("common.months.feb"),
-  t("common.months.mar"),
-  t("common.months.apr"),
-  t("common.months.may"),
-  t("common.months.jun"),
-  t("common.months.jul"),
-  t("common.months.aug"),
-  t("common.months.sep"),
-  t("common.months.oct"),
-  t("common.months.nov"),
-  t("common.months.dec"),
-]);
 </script>
 
 <template>
-  <div class="w-full overflow-x-auto pb-4">
-    <div class="min-w-[800px] space-y-2">
-      <!-- Months Header -->
-      <div class="flex text-xs text-muted-foreground">
-        <div v-for="month in months" :key="month" class="flex-1">
-          {{ month }}
-        </div>
-      </div>
-
-      <!-- Heatmap Grid -->
-      <div class="flex gap-[3px]">
-        <!-- We need to render columns (weeks). 365 days is approx 52 weeks -->
-        <!-- This is a simplified rendering. A real calendar heatmap needs complex date math for exact alignment. -->
-        <!-- For this mock, we'll just render a flex wrap of 365 boxes to look "cool" roughly. -->
-        <!-- actually, grid is better for "weeks" columns. -->
-        <div class="grid grid-flow-col grid-rows-7 gap-[3px]">
-          <TooltipProvider v-for="(day, index) in activityData" :key="index">
+  <div class="space-y-2">
+    <!-- Anchor an overflowing year at its recent edge, keeping the calendar chronological. -->
+    <div
+      dir="rtl"
+      role="region"
+      tabindex="0"
+      :aria-label="t('personal.profile.heatmapTitle')"
+      class="overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      <div
+        dir="ltr"
+        class="grid min-w-[36rem] grid-cols-[auto_repeat(53,minmax(0,1fr))] gap-[3px] pb-1"
+      >
+        <span
+          v-for="weekday in weekdays"
+          :key="weekday.row"
+          class="sticky left-0 z-10 col-start-1 bg-card pr-1 text-xs leading-none text-muted-foreground"
+          :style="{ gridRow: weekday.row }"
+          >{{ weekday.label }}</span
+        >
+        <TooltipProvider>
+          <template v-for="day in days" :key="day.date">
+            <span
+              v-if="day.month"
+              class="text-xs text-muted-foreground"
+              :style="{ gridColumn: day.week + 1 + ' / span 3', gridRow: 1 }"
+              >{{ day.month }}</span
+            >
             <Tooltip>
               <TooltipTrigger as-child>
-                <div
-                  class="h-3 w-3 rounded-lg transition-colors hover:ring-2 hover:ring-ring hover:ring-offset-1"
+                <time
+                  :datetime="day.date"
+                  :aria-label="day.label"
+                  class="block h-3 rounded-[3px] hover:ring-1 hover:ring-ring"
                   :class="getColorClass(day.level)"
-                ></div>
+                  :style="{ gridRow: day.row, gridColumn: day.week + 1 }"
+                />
               </TooltipTrigger>
-              <TooltipContent>
-                <p>
-                  {{ day.level === 0 ? t("common.labels.none") : day.level }}
-                  {{ t("personal.profile.contributions") }} on
-                  {{ day.date }}
-                </p>
-              </TooltipContent>
+              <TooltipContent>{{ day.label }}</TooltipContent>
             </Tooltip>
-          </TooltipProvider>
-        </div>
+          </template>
+        </TooltipProvider>
       </div>
-
+    </div>
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"
+    >
+      <span class="tabular-nums"
+        >{{ days[0]?.date }} – {{ days.at(-1)?.date }}</span
+      >
       <div class="flex items-center gap-2 text-xs text-muted-foreground">
         <span>{{ t("common.labels.less") }}</span>
         <div class="flex gap-[2px]">
           <div
-            class="h-3 w-3 rounded-lg bg-[color-mix(in_oklch,var(--card)_85%,var(--foreground))] dark:bg-[color-mix(in_oklch,var(--card)_40%,var(--foreground))]"
+            class="h-3 w-3 rounded-[3px] bg-[color-mix(in_oklch,var(--card)_85%,var(--foreground))] dark:bg-[color-mix(in_oklch,var(--card)_40%,var(--foreground))]"
           ></div>
           <div
-            class="h-3 w-3 rounded-lg bg-[color-mix(in_oklch,var(--status-success-mark)_20%,transparent)] dark:bg-[color-mix(in_oklch,var(--status-success-mark)_30%,transparent)]"
+            class="h-3 w-3 rounded-[3px] bg-[color-mix(in_oklch,var(--status-success-mark)_20%,transparent)] dark:bg-[color-mix(in_oklch,var(--status-success-mark)_30%,transparent)]"
           ></div>
           <div
-            class="h-3 w-3 rounded-lg bg-[color-mix(in_oklch,var(--status-success-mark)_40%,transparent)] dark:bg-[color-mix(in_oklch,var(--status-success-mark)_50%,transparent)]"
+            class="h-3 w-3 rounded-[3px] bg-[color-mix(in_oklch,var(--status-success-mark)_40%,transparent)] dark:bg-[color-mix(in_oklch,var(--status-success-mark)_50%,transparent)]"
           ></div>
           <div
-            class="h-3 w-3 rounded-lg bg-[color-mix(in_oklch,var(--status-success-mark)_60%,transparent)] dark:bg-[color-mix(in_oklch,var(--status-success-mark)_60%,transparent)]"
+            class="h-3 w-3 rounded-[3px] bg-[color-mix(in_oklch,var(--status-success-mark)_60%,transparent)] dark:bg-[color-mix(in_oklch,var(--status-success-mark)_60%,transparent)]"
           ></div>
           <div
-            class="h-3 w-3 rounded-lg bg-[color-mix(in_oklch,var(--status-success-mark)_80%,transparent)] dark:bg-[color-mix(in_oklch,var(--status-success-mark)_100%,transparent)]"
+            class="h-3 w-3 rounded-[3px] bg-[color-mix(in_oklch,var(--status-success-mark)_80%,transparent)] dark:bg-[color-mix(in_oklch,var(--status-success-mark)_100%,transparent)]"
           ></div>
         </div>
         <span>{{ t("common.labels.more") }}</span>

@@ -2,8 +2,8 @@ import { useI18n } from "vue-i18n";
 import type { NotificationItem } from "@/types/notification";
 
 /**
- * Normalize a backend type value to one of the supported TS NotificationType
- * values. The achievement listener writes the type in lowercase while every
+ * Normalize a backend type value to the template name in the locale catalog.
+ * The achievement listener writes the type in lowercase while every
  * other listener writes uppercase; accept both shapes.
  */
 function normalizeType(raw: string | undefined | null): string {
@@ -13,6 +13,8 @@ function normalizeType(raw: string | undefined | null): string {
     case "ACHIEVEMENT":
     case "BADGE_EARNED":
       return "achievement";
+    case "CONTEST_REMINDER":
+      return "contestReminder";
     case "COMMENT":
     case "REPLY":
     case "MENTION":
@@ -20,7 +22,6 @@ function normalizeType(raw: string | undefined | null): string {
     case "FOLLOW":
     case "SUBMISSION":
     case "CONTEST":
-    case "CONTEST_REMINDER":
     case "SYSTEM":
       return upper.toLowerCase();
     default:
@@ -80,7 +81,7 @@ export interface NotificationDisplay {
 export function useNotificationI18n(): {
   display: (notification: NotificationItem) => NotificationDisplay;
 } {
-  const { t } = useI18n();
+  const { t, te } = useI18n();
 
   function buildDisplay(notification: NotificationItem): NotificationDisplay {
     const type = normalizeType(notification.type);
@@ -120,21 +121,23 @@ export function useNotificationI18n(): {
           body: notification.body,
         };
       }
-      case "contest_reminder": {
+      case "contestReminder": {
         const contestTitle =
           readMetaString(meta, "contestTitle") ||
           extractContestTitle(notification.title);
         // reminderType metadata ("24h"/"1h") is the structured source of
         // truth; fall back to the title regex only for rows lacking metadata.
         const reminderType = readMetaString(meta, "reminderType");
-        const use24h =
-          reminderType === "24h" || isContestReminder24h(notification.title);
+        const use24h = reminderType
+          ? reminderType === "24h"
+          : isContestReminder24h(notification.title);
         const titleKey = use24h ? `${base}.title24h` : `${base}.title1h`;
         return {
-          title: contestTitle
-            ? t(titleKey, { contestTitle })
-            : notification.title,
-          body: t(`${base}.body`),
+          title:
+            contestTitle && te(titleKey)
+              ? t(titleKey, { contestTitle })
+              : notification.title,
+          body: te(`${base}.body`) ? t(`${base}.body`) : notification.body,
         };
       }
       case "contest": {

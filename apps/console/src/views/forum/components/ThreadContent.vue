@@ -25,6 +25,7 @@ import { useI18n } from "vue-i18n";
 
 const props = defineProps<{
   thread: ForumThread;
+  content: string;
   commentCount: number;
 }>();
 
@@ -184,8 +185,10 @@ async function handleShare() {
 <template>
   <div class="bg-card text-card-foreground">
     <!-- Header -->
-    <div class="px-3 pt-4 sm:px-4 sm:pt-6">
-      <div class="flex items-center gap-2 text-xs text-muted-foreground mb-2">
+    <div class="px-4 pt-3 sm:px-6 [overflow-wrap:anywhere]">
+      <div
+        class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground mb-2"
+      >
         <template v-if="communityIcon">
           <Avatar class="h-9 w-9">
             <AvatarImage
@@ -273,15 +276,21 @@ async function handleShare() {
     </div>
 
     <!-- Content -->
-    <div class="px-4 sm:px-6 pb-2 space-y-4">
-      <section v-if="thread.excerpt" class="markdown-view">
+    <div class="min-w-0 px-4 sm:px-6 pb-2 space-y-4 [overflow-wrap:anywhere]">
+      <section v-if="content" class="markdown-view">
         <div
-          class="text-sm leading-relaxed text-foreground/90 typeset typeset-docs max-w-none"
-          v-html="renderMarkdown(thread.excerpt)"
+          class="text-base leading-7 text-foreground typeset typeset-docs max-w-none"
+          v-html="renderMarkdown(content)"
         ></div>
       </section>
 
-      <section v-if="media" class="mt-4">
+      <section
+        v-if="
+          media &&
+          (media.type !== 'text' || (media.markdown || media.body) !== content)
+        "
+        class="mt-4"
+      >
         <div
           class="overflow-hidden rounded-lg border border-border/40 bg-muted/20"
         >

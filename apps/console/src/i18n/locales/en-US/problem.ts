@@ -288,6 +288,9 @@ export default {
 
   // Layouts and Panels
   layout: {
+    editorTools: "Editor tools",
+    voteAndSave: "Vote and save",
+    switchLayout: "Switch layout",
     problemInfo: "Problem Information",
     problemDescription: "Problem Description",
     solution: "Solution",

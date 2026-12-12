@@ -120,7 +120,7 @@ function rowAction(problemId: number): {
 </script>
 
 <template>
-  <Card id="contest-problems" class="overflow-hidden">
+  <Card id="contest-problems" class="@container/problems overflow-hidden">
     <CardHeader class="pb-3">
       <CardTitle>{{ t("contest.detail.challenges") }}</CardTitle>
     </CardHeader>
@@ -153,8 +153,8 @@ function rowAction(problemId: number): {
         </Button>
       </div>
 
-      <Table v-else>
-        <TableHeader>
+      <Table v-else class="@max-2xl/problems:block">
+        <TableHeader class="@max-2xl/problems:sr-only">
           <TableRow>
             <TableHead class="w-20 pl-6 h-10">#</TableHead>
             <TableHead class="h-10">{{
@@ -174,11 +174,11 @@ function rowAction(problemId: number): {
             }}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody class="@max-2xl/problems:block">
           <TableRow
             v-for="problem in problems"
             :key="problem.id"
-            class="group cursor-pointer dark:hover:bg-background/30 last:border-b-0"
+            class="group cursor-pointer dark:hover:bg-background/30 last:border-b-0 @max-2xl/problems:grid @max-2xl/problems:grid-cols-[2.25rem_minmax(0,1fr)_minmax(0,1fr)_auto] @max-2xl/problems:items-center @max-2xl/problems:gap-x-2 @max-2xl/problems:gap-y-1 @max-2xl/problems:p-3 @max-2xl/problems:[&_td]:p-0"
             @click="problem.slug && $router.push(problemLink(problem.slug))"
           >
             <TableCell class="pl-6 py-3">
@@ -206,7 +206,9 @@ function rowAction(problemId: number): {
               </div>
             </TableCell>
 
-            <TableCell class="py-3">
+            <TableCell
+              class="py-3 whitespace-normal [overflow-wrap:anywhere] @max-2xl/problems:col-span-2"
+            >
               <div class="space-y-0.5">
                 <router-link
                   v-if="problem.slug"
@@ -220,7 +222,7 @@ function rowAction(problemId: number): {
                   problem.title
                 }}</span>
                 <div
-                  class="flex items-center gap-3 text-xs font-bold text-muted-foreground uppercase tracking-wider"
+                  class="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground"
                 >
                   <span class="flex items-center gap-1 font-mono">
                     <Target class="h-3.5 w-3.5" />
@@ -246,7 +248,7 @@ function rowAction(problemId: number): {
               </div>
             </TableCell>
 
-            <TableCell class="py-3">
+            <TableCell class="py-3 @max-2xl/problems:col-start-2">
               <Badge
                 variant="outline"
                 :class="[
@@ -280,7 +282,9 @@ function rowAction(problemId: number): {
               </span>
             </TableCell>
 
-            <TableCell class="pr-6 py-3 text-right">
+            <TableCell
+              class="pr-6 py-3 text-right @max-2xl/problems:col-start-4 @max-2xl/problems:row-start-1"
+            >
               <Button
                 v-if="problem.slug"
                 :variant="rowAction(problem.problemId).variant"

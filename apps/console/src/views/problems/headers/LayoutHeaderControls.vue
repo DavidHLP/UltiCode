@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
+import { onClickOutside } from "@vueuse/core";
 import { Button } from "@ulticode/design-system/ui/button";
 import { Separator } from "@ulticode/design-system/ui/separator";
 import {
   Layout,
+  Bookmark,
   User,
   Check,
   FileCode,
@@ -51,6 +53,17 @@ const emit = defineEmits<{
 const { t, locale } = useI18n();
 const authStore = useAuthStore();
 const isAuthenticated = computed(() => authStore.isAuthenticated);
+
+const actionsOpen = ref(false);
+const actions = ref<HTMLElement | null>(null);
+onClickOutside(actions, () => {
+  actionsOpen.value = false;
+}, { ignore: ["[role=menu]", "[role=dialog]"] });
+
+function dismissActions() {
+  actionsOpen.value = false;
+  actions.value?.querySelector("button")?.focus();
+}
 
 // Layout options
 const layoutOptions = computed(() => [
@@ -104,27 +117,38 @@ const userEntryFallbackClass = "bg-primary text-primary-foreground";
 </script>
 
 <template>
-  <div class="flex min-w-0 items-center justify-end">
-    <div class="flex min-w-0 flex-wrap items-center justify-center gap-2">
+  <div class="relative flex min-w-0 items-center justify-end">
+    <div class="flex min-w-0 flex-wrap items-center justify-end gap-1">
       <!-- Group 0: Contest context dock (renders only for ?contestId=...) -->
       <ContestProblemDock />
 
-      <!-- Group 1: Problem Operations (Vote & Save) -->
-      <ProblemEdgeOperations v-if="problem" :problem="problem" />
-
-      <!-- Divider -->
-      <Separator
-        v-if="problem"
-        orientation="vertical"
-        class="h-5 w-px flex-none"
-      />
+      <div v-if="problem" ref="actions" @keydown.esc="dismissActions">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-controls="problem-actions"
+          :aria-expanded="actionsOpen"
+          :aria-label="t('problem.layout.voteAndSave')"
+          :title="t('problem.layout.voteAndSave')"
+          @click="actionsOpen = !actionsOpen"
+        >
+          <Bookmark aria-hidden="true" />
+        </Button>
+        <div
+          id="problem-actions"
+          v-show="actionsOpen"
+          class="absolute right-0 top-full z-50 mt-1 w-max max-w-[calc(100vw-1rem)] rounded-lg bg-popover p-1 shadow-md"
+        >
+          <ProblemEdgeOperations :problem="problem" />
+        </div>
+      </div>
 
       <!-- Group 2: View Settings (Layout Switching) -->
       <div class="flex items-center">
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
             <Button
-              :aria-label="t('problem.explorer.filters')"
+              :aria-label="t('problem.layout.switchLayout')"
               variant="outline"
               size="icon"
             >
@@ -134,7 +158,7 @@ const userEntryFallbackClass = "bg-primary text-primary-foreground";
           <DropdownMenuContent class="w-96 max-w-[calc(100vw-2rem)] p-4">
             <div class="space-y-3">
               <div class="text-sm font-semibold text-foreground">
-                {{ t("problem.explorer.filters") }}
+                {{ t("problem.layout.switchLayout") }}
               </div>
               <DropdownMenuRadioGroup
                 :model-value="selectedLayout"

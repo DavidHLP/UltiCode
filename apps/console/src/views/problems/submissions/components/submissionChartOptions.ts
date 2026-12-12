@@ -144,16 +144,7 @@ export function buildDistributionChartOption(
   };
 }
 
-export function formatRuntime(value: number | undefined): string {
-  if (!Number.isFinite(value)) return "-- ms";
-  return `${Math.round(value as number)} ms`;
-}
-
-export function formatMemory(value: number | undefined): string {
-  if (!Number.isFinite(value)) return "-- MB";
-  const memoryMb = value as number;
-  return `${memoryMb >= 100 ? Math.round(memoryMb) : memoryMb.toFixed(1)} MB`;
-}
+export { formatRuntime, formatMemory } from "@/views/submissions/formatMetrics";
 
 export function formatPercentile(value: number | undefined): string {
   return Number.isFinite(value) ? (value as number).toFixed(1) : "0.0";

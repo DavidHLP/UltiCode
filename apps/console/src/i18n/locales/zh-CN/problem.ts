@@ -281,6 +281,9 @@ export default {
 
   // Layouts and Panels
   layout: {
+    editorTools: "编辑器工具",
+    voteAndSave: "投票与收藏",
+    switchLayout: "切换布局",
     problemInfo: "题目信息",
     problemDescription: "题目描述",
     solution: "题解",

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Skeleton } from "@ulticode/design-system/ui/skeleton";
 import ForumPostSkeleton from "@/views/forum/components/ForumPostSkeleton.vue";
+import { postContent } from "./postContent";
 import ThreadContent from "@/views/forum/components/ThreadContent.vue";
 import { CommentThread } from "@/components/comments";
 import { ref, computed } from "vue";
@@ -72,28 +73,7 @@ const handleReport = () => {
   reportDialogRef.value?.open();
 };
 
-const getPostContent = (): string => {
-  if (!thread.value) return "";
-  if (thread.value.body) return thread.value.body;
-  if (thread.value.excerpt) return thread.value.excerpt;
-  if (thread.value.media) {
-    const m = thread.value.media as {
-      type?: string;
-      markdown?: string;
-      body?: string;
-    };
-    if (m && m.type === "text") {
-      return m.markdown || m.body || "";
-    } else if (Array.isArray(m)) {
-      const textMedia = m.find(
-        (item: { type?: string; markdown?: string; body?: string }) =>
-          item.type === "text",
-      );
-      if (textMedia) return textMedia.markdown || textMedia.body || "";
-    }
-  }
-  return "";
-};
+const content = computed(() => (thread.value ? postContent(thread.value) : ""));
 
 interface ForumHeading {
   id: string;
@@ -106,9 +86,15 @@ const collectBoldFallbacks = (content: string): ForumHeading[] => {
   const lines = content.split("\n");
   const out: ForumHeading[] = [];
   const seen = new Set<string>();
+  let fence = "";
   for (const line of lines) {
     const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("```") || trimmed.startsWith("#")) {
+    if (fence) {
+      if (trimmed.startsWith(fence)) fence = "";
+      continue;
+    }
+    fence = trimmed.match(/^(`{3,}|~{3,})/)?.[0] ?? "";
+    if (fence || !trimmed || trimmed.startsWith("#")) {
       continue;
     }
     const boldLead = trimmed.match(/^\*\*([^*][^*]*?):\*\*\s*$/);
@@ -139,15 +125,14 @@ const collectBoldFallbacks = (content: string): ForumHeading[] => {
 };
 
 const headings = computed<ForumHeading[]>(() => {
-  const content = getPostContent();
-  const real = extractHeadings(content).map<ForumHeading>((h) => ({
+  const real = extractHeadings(content.value).map<ForumHeading>((h) => ({
     ...h,
     exists: true,
   }));
 
   // Fallback: when there are too few explicit headings, harvest bold
   // lead-ins / standalone bold lines so short posts still get a usable TOC.
-  const fallback = real.length < 2 ? collectBoldFallbacks(content) : [];
+  const fallback = real.length < 2 ? collectBoldFallbacks(content.value) : [];
 
   return [
     ...real,
@@ -207,10 +192,10 @@ const handleMobileTOCClick = (id: string) => {
 <template>
   <div
     ref="wrapperRef"
-    class="mx-auto flex w-full max-w-7xl items-start gap-6 px-4 py-8 relative"
+    class="mx-auto flex w-full max-w-7xl items-start gap-5 py-2 relative"
   >
-    <main
-      class="min-w-0 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500"
+    <section
+      class="min-w-0 space-y-4"
       :class="[isWideLayout ? 'max-w-4xl flex-1' : 'w-full']"
     >
       <div v-if="isLoading" class="space-y-6">
@@ -337,6 +322,7 @@ const handleMobileTOCClick = (id: string) => {
               </Button>
             </div>
             <ThreadContent
+              :content="content"
               :thread="thread"
               :comment-count="commentCount"
               @vote="handleThreadVote"
@@ -375,7 +361,7 @@ const handleMobileTOCClick = (id: string) => {
       >
         {{ t("forum.comments.failedToLoad") }}
       </div>
-    </main>
+    </section>
 
     <!-- Right Sidebar Column: details & sticky TOC -->
     <aside
@@ -441,7 +427,10 @@ const handleMobileTOCClick = (id: string) => {
         >
           {{ t("forum.sidebar.toc") }}
         </div>
-        <nav :aria-label="t('forum.sidebar.toc')" class="flex flex-col gap-0.5 border-l border-border">
+        <nav
+          :aria-label="t('forum.sidebar.toc')"
+          class="flex flex-col gap-0.5 border-l border-border"
+        >
           <Button
             variant="ghost"
             v-for="h in headings"

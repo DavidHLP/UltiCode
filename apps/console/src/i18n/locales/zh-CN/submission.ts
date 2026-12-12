@@ -47,6 +47,7 @@ export default {
 
   // Details
   details: {
+    empty: "（空）",
     testcasesPassed: "通过测试用例",
     runtime: "运行时间",
     memory: "内存消耗",
@@ -62,6 +63,7 @@ export default {
 
   // Actions
   actions: {
+    backToEditor: "回到编辑器",
     viewDetails: "查看详情",
     resubmit: "重新提交",
     copyCode: "复制代码",

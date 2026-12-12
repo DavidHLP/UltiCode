@@ -50,7 +50,7 @@ installProviders(provide);
 </script>
 
 <template>
-  <div class="problem-detail-page h-screen flex flex-col bg-background antialiased">
+  <div class="problem-detail-page h-dvh flex flex-col bg-background antialiased">
     <a
       href="#main-content"
       class="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-primary focus:text-primary-foreground focus:rounded-lg"
@@ -89,22 +89,22 @@ installProviders(provide);
     </Sheet>
 
     <header
-      class="relative flex w-full shrink-0 flex-wrap items-center justify-between gap-2 bg-background px-2.5 py-2 xl:h-12 xl:flex-nowrap xl:py-0"
+      class="relative flex w-full shrink-0 flex-wrap items-center justify-between gap-1 border-b bg-background px-2 py-1 md:flex-nowrap md:gap-2 xl:h-12 xl:flex-nowrap xl:py-0"
     >
       <div
-        class="relative z-10 flex min-w-0 w-full items-center xl:h-full xl:flex-1"
+        class="relative z-10 flex min-w-0 flex-auto items-center md:flex-initial xl:h-full xl:flex-1"
       >
         <LayoutHeaderLeft />
       </div>
       <div
-        class="pointer-events-none flex w-full items-center justify-center xl:absolute xl:inset-0 xl:w-auto"
+        class="pointer-events-none order-last flex w-full items-center justify-center md:order-none md:w-auto md:shrink-0 xl:absolute xl:inset-0 xl:w-auto"
       >
         <div class="pointer-events-auto">
           <LayoutHeaderCenter />
         </div>
       </div>
       <div
-        class="relative z-10 flex min-w-0 w-full items-center justify-center gap-2 xl:ml-auto xl:h-full xl:flex-1 xl:justify-end"
+        class="relative z-10 flex ml-auto min-w-0 items-center justify-end gap-2 md:ml-0 xl:h-full xl:flex-1"
       >
         <LayoutHeaderControls
           :current-layout="currentLayout"
@@ -116,7 +116,7 @@ installProviders(provide);
 
     <main
       id="main-content"
-      class="problem-detail-main flex-1 min-h-0 overflow-hidden w-full p-4 pt-0"
+      class="problem-detail-main flex-1 min-h-0 overflow-hidden w-full"
       role="main"
     >
       <MobileProblemLayout v-if="isMobile" />
@@ -130,6 +130,20 @@ installProviders(provide);
 </template>
 
 <style scoped>
+.problem-detail-main :deep(.bg-card > header) {
+  padding: 0.25rem 0.5rem;
+  overflow-x: auto;
+}
+
+.problem-detail-main :deep(.bg-card > header button) {
+  padding-inline: 0.5rem;
+  gap: 0.25rem;
+}
+
+.problem-detail-main :deep(.bg-card > header button svg) {
+  margin-right: 0;
+}
+
 @media (max-height: 400px) {
   .problem-detail-page {
     height: auto;

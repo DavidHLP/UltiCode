@@ -177,21 +177,25 @@ export function useProblemExplorer(props: ProblemExplorerProps) {
       {
         key: "status",
         header: t("problem.table.status"),
-        class: "w-[50px] text-center p-0",
-        headerClass: "w-[50px] text-center",
+        class: "text-center p-0",
+        headerClass: "w-8 @md/results:w-12 text-center",
       },
-      { key: "title", header: t("problem.table.title") },
+      {
+        key: "title",
+        header: t("problem.table.title"),
+        class: "px-1 @md/results:px-3",
+      },
       {
         key: "acceptance",
         header: t("problem.table.acceptance"),
-        class: "w-[120px] text-center",
-        headerClass: "w-[120px] text-center",
+        class: "px-1 text-center",
+        headerClass: "w-22 @md/results:w-30 text-center",
       },
       {
         key: "difficulty",
         header: t("problem.table.difficulty"),
-        class: "w-[100px] text-center",
-        headerClass: "w-[100px] text-center",
+        class: "px-1 text-center",
+        headerClass: "w-20 @md/results:w-25 text-center",
       },
     ];
 
@@ -199,8 +203,8 @@ export function useProblemExplorer(props: ProblemExplorerProps) {
       cols.push({
         key: "actions",
         header: t("problem.table.actions"),
-        class: "w-[80px] text-center",
-        headerClass: "w-[80px] text-center",
+        class: "px-1 text-center",
+        headerClass: "w-10 @md/results:w-14 text-center",
       });
     }
 

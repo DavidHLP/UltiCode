@@ -77,8 +77,6 @@ const {
   handleRemoveProblem,
 } = useProblemListOperations(listId);
 
-const problemsWithStatus = computed(() => problems.value);
-
 // Dialog state (D-04: stays in parent)
 const isEditOpen = ref(false);
 const isDeleteOpen = ref(false);
@@ -101,13 +99,13 @@ function openAddProblemsDialog() {
 </script>
 
 <template>
-  <div
-    class="container mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 max-w-[1400px]"
-  >
+  <div class="@container/list mx-auto w-full max-w-7xl space-y-4 pb-10">
     <!-- Header Section -->
-    <div class="flex flex-wrap items-start justify-between gap-6 border-b pb-8">
-      <div class="min-w-[min(100%,24rem)] flex-1 space-y-4 max-w-3xl">
-        <div class="space-y-2">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div
+        class="min-w-[min(100%,19rem)] flex-1 space-y-2 [overflow-wrap:anywhere]"
+      >
+        <div class="flex flex-wrap items-center gap-2">
           <div class="flex items-center gap-3">
             <Badge variant="outline" class="px-2.5 py-0.5">{{
               t("problem.problemList.detail.listBadge")
@@ -125,26 +123,24 @@ function openAddProblemsDialog() {
               size="sm"
             />
           </div>
-          <h1
-            class="text-3xl font-bold tracking-tight sm:text-4xl text-foreground/90"
-          >
+          <h1 class="order-first text-2xl font-semibold tracking-tight">
             {{ currentList?.name || t("problem.problemList.detail.listBadge") }}
           </h1>
         </div>
 
         <p
           v-if="currentList?.description"
-          class="text-lg text-muted-foreground/80 leading-relaxed"
+          class="text-sm text-muted-foreground leading-relaxed"
         >
           {{ currentList.description }}
         </p>
 
         <div
-          class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground/70"
+          class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground"
         >
           <div class="flex items-center gap-2">
             <div
-              class="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-xs font-medium"
+              class="w-6 h-6 rounded-full bg-muted flex items-center justify-center text-xs font-medium"
             >
               {{ currentList?.authorId?.slice(0, 2).toUpperCase() || "U" }}
             </div>
@@ -350,21 +346,13 @@ function openAddProblemsDialog() {
       </Empty>
     </div>
 
-    <!-- Main Content Grid -->
-    <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-      <!-- Left Column: Problem List (8 cols) -->
-      <div class="lg:col-span-8 space-y-6">
-        <ProblemExplorer
-          :problems="problemsWithStatus"
-          :editable="isOwner"
-          @remove="handleRemoveProblem"
-        />
-      </div>
-
-      <!-- Right Column: Analytics Sidebar (4 cols) -->
-      <div class="lg:col-span-4 space-y-6 sticky top-6">
-        <ProblemListAnalytics :problems="problemsWithStatus" />
-      </div>
-    </div>
+    <template v-else>
+      <ProblemListAnalytics :problems="problems" />
+      <ProblemExplorer
+        :problems="problems"
+        :editable="isOwner"
+        @remove="handleRemoveProblem"
+      />
+    </template>
   </div>
 </template>

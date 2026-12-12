@@ -49,22 +49,19 @@ describe("ProblemSetSidebar", () => {
     vi.clearAllMocks();
   });
 
-  it("keeps the compact week view expandable when content space is narrow", async () => {
+  it("hides calendar controls until the challenge calendar is expanded", async () => {
     vi.mocked(fetchRandomProblem).mockRejectedValueOnce(
       new Error("No problem"),
     );
-    const wrapper = mount(ProblemSetSidebar);
+    const wrapper = mount(ProblemSetSidebar, { attachTo: document.body });
     await flushPromises();
-    const content = wrapper.find('[class*="max-h"]');
-    expect(content.classes()).toContain("max-h-0");
-    await wrapper
-      .find('[aria-label="problem.sidebar.toggleCalendar"]')
-      .trigger("click");
-    expect(content.classes()).toContain("max-h-[180px]");
-    await wrapper
-      .find('[aria-label="problem.sidebar.toggleCalendar"]')
-      .trigger("click");
-    expect(content.classes()).toContain("max-h-0");
+    const calendar = wrapper.get(".calendar-stub");
+    const toggle = wrapper.get('[aria-label="problem.sidebar.toggleCalendar"]');
+    expect(calendar.isVisible()).toBe(false);
+    await toggle.trigger("click");
+    expect(calendar.isVisible()).toBe(true);
+    await toggle.trigger("click");
+    expect(calendar.isVisible()).toBe(false);
     wrapper.unmount();
   });
 

@@ -241,8 +241,8 @@ onMounted(loadData);
     </header>
 
     <!-- Main Content -->
-    <main class="flex flex-1 min-h-fit">
-      <div class="flex w-full flex-col overflow-hidden">
+    <main class="flex min-h-0 flex-1">
+      <div class="flex w-full min-w-0 flex-col">
         <!-- Meta Section -->
         <div class="shrink-0 px-3 sm:px-6 py-3 border-b">
           <div class="max-w-[1600px] mx-auto w-full space-y-3">
@@ -385,7 +385,7 @@ onMounted(loadData);
         </div>
 
         <!-- Editor Section -->
-        <div class="flex-1 min-h-[380px] px-3 sm:px-6 py-4">
+        <div class="min-h-[27rem] flex-1 px-3 py-4 sm:px-6">
           <div
             class="max-w-[1600px] mx-auto h-full grid grid-cols-1 lg:grid-cols-2 gap-4"
           >

@@ -39,39 +39,42 @@ const navItems = computed(() =>
     {
       label: t("sidebar.problem.problemSet"),
       to: "problemset",
-      section: "/problemset",
+      activePath: "/problemset",
       icon: LibraryBig,
     },
     {
       label: t("sidebar.forum.platform"),
       to: "forum-home",
-      section: "/forum",
+      activePath: "/forum",
       icon: MessagesSquare,
     },
     {
       label: t("sidebar.contest.contestSection"),
       to: "contest-home",
-      section: "/contest",
+      activePath: "/contest",
       icon: Trophy,
     },
     {
       label: t("sidebar.agent"),
       to: "agent-workspace",
-      section: "/agent",
+      activePath: "/agent",
       icon: Bot,
     },
     {
       label: t("sidebar.personal.center"),
       to: "personal-dashboard",
-      section: "/personal",
+      activePath: "/personal",
       icon: CircleUserRound,
       requiresAuth: true,
     },
   ].filter((item) => !item.requiresAuth || auth.isAuthenticated),
 );
 
-function isActiveNav(section: string) {
-  return route.path === section || route.path.startsWith(`${section}/`);
+function isActiveNav(item: { activePath: string }) {
+  return (
+    route.path === item.activePath ||
+    route.path.startsWith(`${item.activePath}/`)
+  );
 }
 </script>
 
@@ -98,7 +101,7 @@ function isActiveNav(section: string) {
               <NavigationMenuItem v-for="item in navItems" :key="item.to">
                 <NavigationMenuLink
                   as-child
-                  :active="isActiveNav(item.section)"
+                  :active="isActiveNav(item)"
                   class="section-link h-9 flex-row justify-center whitespace-nowrap font-medium"
                 >
                   <RouterLink

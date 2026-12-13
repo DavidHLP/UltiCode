@@ -1,201 +1,172 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
-import { useUserStatsStore } from "@/stores/userStats";
-import { useAuthStore } from "@/stores/auth";
-import StatsCard from "@/components/dashboard/StatsCard.vue";
-import ActivityHeatmap from "@/components/dashboard/ActivityHeatmap.vue";
-import SkillRadarChart from "@/components/dashboard/SkillRadarChart.vue";
-import RecentActivity from "@/components/dashboard/RecentActivity.vue";
-import { Progress } from "@ulticode/design-system/ui/progress";
+import { RouterLink } from "vue-router";
+import { Button } from "@ulticode/design-system/ui/button";
 import { Skeleton } from "@ulticode/design-system/ui/skeleton";
-import { Trophy, Flame, Target, BarChart3 } from "@lucide/vue";
-import type { RecentActivity as RecentActivityType } from "@/types/userStats";
+import { Progress } from "@ulticode/design-system/ui/progress";
+import RetryButton from "@/components/common/loading/RetryButton.vue";
+import { useUserStatsStore } from "@/stores/userStats";
+import ActivityHeatmap from "@/views/personal/components/ActivityHeatmap.vue";
+import SkillRadarChart from "@/views/personal/components/SkillRadarChart.vue";
+import SubmissionHistoryChart from "@/views/personal/components/SubmissionHistoryChart.vue";
+import LearningProgressChart from "@/views/personal/components/LearningProgressChart.vue";
 
 const { t } = useI18n();
-const userStatsStore = useUserStatsStore();
-const authStore = useAuthStore();
+const store = useUserStatsStore();
+const difficulties = computed(() => [
+  {
+    label: t("personal.stats.easy"),
+    progress: store.easyProgress,
+    color: "bg-status-success-mark",
+  },
+  {
+    label: t("personal.stats.medium"),
+    progress: store.mediumProgress,
+    color: "bg-status-warning-mark",
+  },
+  {
+    label: t("personal.stats.hard"),
+    progress: store.hardProgress,
+    color: "bg-status-error-mark",
+  },
+]);
 
-const loading = computed(() => userStatsStore.loading);
-
-// Mock recent activity - in a real app, this would come from an API
-const recentActivity = ref<RecentActivityType[]>([]);
-
-onMounted(async () => {
-  await userStatsStore.initialize();
-});
+onMounted(() => store.initialize());
 </script>
 
 <template>
-  <div class="container mx-auto max-w-6xl space-y-6 py-6">
-    <!-- Header -->
-    <div class="flex items-center justify-between">
-      <div>
-        <h1 class="text-2xl font-bold tracking-tight">
-          {{ t("personal.dashboard.title") }}
-        </h1>
-        <p class="text-muted-foreground">
-          {{
-            t("personal.dashboard.welcomeBack", { name: authStore.userName })
-          }}
+  <div class="mx-auto w-full max-w-7xl space-y-4">
+    <header class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="text-2xl font-bold tracking-tight">
+        {{ t("personal.dashboard.title") }}
+      </h1>
+      <Button variant="outline" size="sm" as-child>
+        <RouterLink to="/personal">{{
+          t("personal.profile.title")
+        }}</RouterLink>
+      </Button>
+    </header>
+
+    <div
+      v-if="store.error"
+      role="alert"
+      class="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm"
+    >
+      {{ t("personal.dashboard.loadError") }}
+      <RetryButton
+        size="sm"
+        :retrying="store.loading"
+        @retry="store.initialize()"
+      />
+    </div>
+
+    <section class="min-w-0 rounded-lg border bg-card px-4 sm:px-5">
+      <Skeleton v-if="store.loading && !store.stats" class="my-4 h-16" />
+      <dl
+        v-else
+        class="grid grid-cols-2 gap-4 py-4 text-sm text-muted-foreground sm:grid-cols-4 [&_dd]:mt-1 [&_dd]:text-xl [&_dd]:font-semibold [&_dd]:tabular-nums [&_dd]:text-foreground"
+      >
+        <div>
+          <dt>{{ t("personal.dashboard.stats.problemsSolved") }}</dt>
+          <dd>
+            {{ store.stats ? store.totalProgress.count : "—" }}
+            <span
+              v-if="store.stats"
+              class="text-sm font-normal text-muted-foreground"
+              >/ {{ store.totalProgress.total }}</span
+            >
+          </dd>
+        </div>
+        <div>
+          <dt>{{ t("personal.profile.streak") }}</dt>
+          <dd>
+            {{ store.stats?.streak ?? "—" }}
+            <span
+              v-if="store.stats"
+              class="text-sm font-normal text-muted-foreground"
+              >{{ t("personal.dashboard.stats.days") }}</span
+            >
+          </dd>
+        </div>
+        <div>
+          <dt>{{ t("personal.dashboard.stats.completion") }}</dt>
+          <dd>
+            {{ store.stats ? store.totalProgress.percentage + "%" : "—" }}
+          </dd>
+        </div>
+        <div>
+          <dt>{{ t("personal.dashboard.stats.skillsMastered") }}</dt>
+          <dd>{{ store.skills?.skills.length ?? "—" }}</dd>
+        </div>
+      </dl>
+      <div v-if="store.stats || store.loading" class="border-t py-4">
+        <h2 class="mb-3 text-base font-semibold">
+          {{ t("personal.profile.heatmapTitle") }}
+        </h2>
+        <ActivityHeatmap v-if="store.stats" :data="store.stats.heatmap" />
+        <Skeleton v-else-if="store.loading" class="h-36" />
+      </div>
+    </section>
+
+    <div class="grid gap-4 lg:grid-cols-2">
+      <section
+        v-if="store.stats || store.loading"
+        class="min-w-0 rounded-lg border bg-card p-4 sm:p-5"
+      >
+        <h2 class="text-base font-semibold">
+          {{ t("personal.dashboard.progress.title") }}
+        </h2>
+        <div v-if="store.stats" class="mt-5 space-y-6">
+          <div
+            v-for="{ label, progress, color } in difficulties"
+            :key="label"
+            class="space-y-2"
+          >
+            <div class="flex justify-between gap-2 text-sm">
+              <span>{{ label }}</span>
+              <span class="tabular-nums text-muted-foreground"
+                >{{ progress.count }} / {{ progress.total }}</span
+              >
+            </div>
+            <Progress
+              :aria-label="label"
+              :model-value="progress.percentage"
+              class="h-2"
+              :indicator-class="color"
+            />
+          </div>
+        </div>
+        <Skeleton v-else-if="store.loading" class="mt-4 h-44" />
+      </section>
+      <section
+        v-if="store.skills || store.loading"
+        class="min-w-0 rounded-lg border bg-card p-4 sm:p-5"
+      >
+        <h2 class="text-base font-semibold">
+          {{ t("personal.skills.title") }}
+        </h2>
+        <SkillRadarChart v-if="store.skills" :skills="store.skills.skills" />
+        <Skeleton v-else-if="store.loading" class="mt-4 h-44" />
+      </section>
+      <section class="min-w-0 rounded-lg border bg-card p-4 sm:p-5">
+        <h2 class="text-base font-semibold">
+          {{ t("personal.history.title") }}
+        </h2>
+        <p class="mb-3 text-sm text-muted-foreground">
+          {{ t("personal.history.subtitle") }}
         </p>
-      </div>
-    </div>
-
-    <!-- Stats Grid -->
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <template v-if="loading">
-        <Skeleton v-for="i in 4" :key="i" class="h-24" />
-      </template>
-      <template v-else>
-        <StatsCard
-          :title="t('personal.dashboard.stats.problemsSolved')"
-          :value="userStatsStore.totalProgress.count"
-          :subtitle="
-            t('personal.dashboard.stats.ofTotal', {
-              total: userStatsStore.totalProgress.total,
-            })
-          "
-          color="green"
-        >
-          <template #icon>
-            <Trophy class="h-5 w-5 text-status-success-mark" />
-          </template>
-        </StatsCard>
-
-        <StatsCard
-          :title="t('personal.dashboard.stats.currentStreak')"
-          :value="userStatsStore.stats?.streak || 0"
-          :subtitle="t('personal.dashboard.stats.days')"
-          color="orange"
-        >
-          <template #icon>
-            <Flame class="h-5 w-5 text-status-warning-mark" />
-          </template>
-        </StatsCard>
-
-        <StatsCard
-          :title="t('personal.dashboard.stats.completion')"
-          :value="`${userStatsStore.totalProgress.percentage}%`"
-          :subtitle="t('personal.dashboard.stats.problemsCompleted')"
-          color="blue"
-        >
-          <template #icon>
-            <Target class="h-5 w-5 text-primary" />
-          </template>
-        </StatsCard>
-
-        <StatsCard
-          :title="t('personal.dashboard.stats.skillsMastered')"
-          :value="userStatsStore.skills?.skills.length || 0"
-          :subtitle="t('personal.dashboard.stats.uniqueTopics')"
-          color="purple"
-        >
-          <template #icon>
-            <BarChart3 class="h-5 w-5 text-status-special-mark" />
-          </template>
-        </StatsCard>
-      </template>
-    </div>
-
-    <!-- Difficulty Progress -->
-    <div class="rounded-lg border bg-card p-6">
-      <h2 class="mb-4 text-lg font-semibold">
-        {{ t("personal.dashboard.progress.title") }}
-      </h2>
-
-      <div v-if="loading" class="space-y-4">
-        <Skeleton v-for="i in 3" :key="i" class="h-12" />
-      </div>
-
-      <div v-else class="space-y-4">
-        <!-- Easy -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between text-sm">
-            <span class="font-medium text-foreground">{{
-              t("personal.stats.easy")
-            }}</span>
-            <span class="text-muted-foreground">
-              {{ userStatsStore.easyProgress.count }} /
-              {{ userStatsStore.easyProgress.total }}
-            </span>
-          </div>
-          <Progress
-            :model-value="userStatsStore.easyProgress.percentage"
-            class="h-2 [&>div]:bg-status-success-mark"
-          />
-        </div>
-
-        <!-- Medium -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between text-sm">
-            <span class="font-medium text-foreground">{{
-              t("personal.stats.medium")
-            }}</span>
-            <span class="text-muted-foreground">
-              {{ userStatsStore.mediumProgress.count }} /
-              {{ userStatsStore.mediumProgress.total }}
-            </span>
-          </div>
-          <Progress
-            :model-value="userStatsStore.mediumProgress.percentage"
-            class="h-2 [&>div]:bg-status-warning-mark"
-          />
-        </div>
-
-        <!-- Hard -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between text-sm">
-            <span class="font-medium text-foreground">{{
-              t("personal.stats.hard")
-            }}</span>
-            <span class="text-muted-foreground">
-              {{ userStatsStore.hardProgress.count }} /
-              {{ userStatsStore.hardProgress.total }}
-            </span>
-          </div>
-          <Progress
-            :model-value="userStatsStore.hardProgress.percentage"
-            class="h-2 [&>div]:bg-status-error-mark"
-          />
-        </div>
-      </div>
-    </div>
-
-    <!-- Activity Heatmap & Skills Grid -->
-    <div class="grid gap-6 lg:grid-cols-2">
-      <!-- Heatmap -->
-      <div class="min-w-0 rounded-lg border bg-card p-6">
-        <h2 class="mb-4 text-lg font-semibold">
-          {{ t("personal.dashboard.heatmap.title") }}
+        <SubmissionHistoryChart />
+      </section>
+      <section class="min-w-0 rounded-lg border bg-card p-4 sm:p-5">
+        <h2 class="text-base font-semibold">
+          {{ t("personal.learning.title") }}
         </h2>
-        <ActivityHeatmap
-          v-if="userStatsStore.stats"
-          :data="userStatsStore.stats.heatmap"
-        />
-        <Skeleton v-else class="h-32" />
-      </div>
-
-      <!-- Skills Radar -->
-      <div class="min-w-0 rounded-lg border bg-card p-6">
-        <h2 class="mb-4 text-lg font-semibold">
-          {{ t("personal.dashboard.skills.title") }}
-        </h2>
-        <SkillRadarChart
-          v-if="userStatsStore.skills"
-          :skills="userStatsStore.skills.skills"
-          :max-display="8"
-        />
-        <Skeleton v-else class="h-64" />
-      </div>
-    </div>
-
-    <!-- Recent Activity -->
-    <div class="rounded-lg border bg-card p-6">
-      <h2 class="mb-4 text-lg font-semibold">
-        {{ t("personal.dashboard.activity.title") }}
-      </h2>
-      <RecentActivity :activities="recentActivity" />
+        <p class="mb-3 text-sm text-muted-foreground">
+          {{ t("personal.learning.subtitle") }}
+        </p>
+        <LearningProgressChart />
+      </section>
     </div>
   </div>
 </template>

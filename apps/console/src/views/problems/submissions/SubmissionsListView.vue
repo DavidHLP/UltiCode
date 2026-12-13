@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatMemory, formatRuntime } from "@/views/submissions/formatMetrics";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type {
@@ -85,16 +86,16 @@ const showLoginPrompt = computed(
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead class="w-[140px]">
+            <TableHead>
               {{ t("problem.submissions.status") }}
             </TableHead>
-            <TableHead class="w-[140px]">
+            <TableHead>
               {{ t("problem.submissions.language") }}
             </TableHead>
-            <TableHead class="w-[120px] text-center">
+            <TableHead class="text-right">
               {{ t("problem.submissions.runtime") }}
             </TableHead>
-            <TableHead class="w-[120px] text-center">
+            <TableHead class="text-right">
               {{ t("problem.submissions.memory") }}
             </TableHead>
             <TableHead>{{ t("problem.submissions.notes") }}</TableHead>
@@ -110,18 +111,24 @@ const showLoginPrompt = computed(
               @click="handleSelect(submission)"
             >
               <TableCell>
-                <SemanticBadge
-                  :color="getStatusColor(submission.status)"
-                  :label="getSubmissionLabel(submission.status)"
-                  size="xs"
-                />
+                <button
+                  type="button"
+                  class="cursor-pointer rounded-md focus-visible:ring-2 focus-visible:ring-ring"
+                  :aria-label="`${t('submission.actions.viewDetails')} #${submission.id} · ${getSubmissionLabel(submission.status)}`"
+                >
+                  <SemanticBadge
+                    :color="getStatusColor(submission.status)"
+                    :label="getSubmissionLabel(submission.status)"
+                    size="xs"
+                  />
+                </button>
               </TableCell>
               <TableCell>{{ submission.language }}</TableCell>
-              <TableCell class="text-center">
-                {{ submission.runtime }}
+              <TableCell class="text-right tabular-nums">
+                {{ formatRuntime(submission.runtime) }}
               </TableCell>
-              <TableCell class="text-center">
-                {{ submission.memory }}
+              <TableCell class="text-right tabular-nums">
+                {{ formatMemory(submission.memory) }}
               </TableCell>
               <TableCell>
                 {{ submission.notes || "—" }}
@@ -152,7 +159,7 @@ const showLoginPrompt = computed(
         <TableFooter v-if="props.submissions.length">
           <TableRow>
             <TableCell colspan="4">
-              {{ t("personal.profile.totalProblems") }}
+              {{ t("personal.history.totalSubmissions") }}
             </TableCell>
             <TableCell class="text-center">
               {{ props.submissions.length }}

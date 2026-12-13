@@ -1,4 +1,4 @@
-import { flushPromises, shallowMount } from "@vue/test-utils";
+import { flushPromises, mount, shallowMount } from "@vue/test-utils";
 import { nextTick, reactive, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ForumFeedView from "./ForumFeedView.vue";
@@ -67,6 +67,17 @@ afterEach(() => {
 });
 
 describe("forum feed loading states", () => {
+  it("identifies the main forum and keeps its welcome message in the help popover", async () => {
+    route.params = {};
+    const view = mountFeed();
+    await flushPromises();
+    expect(view.get("h1").text()).toBe("zh-CN:forum.list.title");
+    expect(view.findComponent({ name: "ForumSidebar" }).exists()).toBe(false);
+    expect(view.findComponent({ name: "PopoverContent" }).text()).toContain(
+      "forum.sidebar.welcome",
+    );
+  });
+
   it("labels the explore route without changing its sort request or available options", async () => {
     route.params = {};
     const view = mountFeed("explore");
@@ -165,6 +176,59 @@ describe("forum feed loading states", () => {
 });
 
 describe("forum post card markdown excerpt", () => {
+  it("shows a short preview and comment count, and lets readers vote from the actions menu", async () => {
+    const post = {
+      id: "post-1",
+      title: "Two sum",
+      excerpt: "Short preview",
+      body: "Full example",
+      createdAt: "2026-10-18T00:00:00Z",
+      stats: { comments: 12, likes: 3 },
+    };
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const view = mount(ForumPostCard, {
+      props: { post },
+      attachTo: document.body,
+    });
+    try {
+      expect(view.text()).toContain("Short preview");
+      expect(view.text()).not.toContain("Full example");
+      expect(view.get("time").attributes("datetime")).toBe(post.createdAt);
+      expect(
+        view.get('[aria-label="zh-CN:forum.comments.count"]').text(),
+      ).toContain("12");
+      await view
+        .get('button[aria-haspopup="menu"]')
+        .trigger("keydown", { key: "Enter" });
+      await flushPromises();
+      const items = Array.from(
+        document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+      );
+      for (const action of ["upvote", "downvote", "save", "share"]) {
+        expect(
+          items.some((item) =>
+            item.textContent?.includes("forum.actions." + action),
+          ),
+        ).toBe(true);
+      }
+      items
+        .find((item) => item.textContent?.includes("forum.actions.upvote"))!
+        .click();
+      await flushPromises();
+      expect(view.emitted("vote")).toEqual([["post-1", 1]]);
+    } finally {
+      view.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("clips block markdown without line-clamp layout", () => {
     wrapper = shallowMount(ForumPostCard, {
       props: {

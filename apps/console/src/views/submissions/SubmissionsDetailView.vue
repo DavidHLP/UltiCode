@@ -103,7 +103,7 @@ function handleBack() {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4 p-4">
+  <main class="flex flex-col gap-4 p-4">
     <div
       v-if="isLoading"
       class="flex h-full min-h-[200px] items-center justify-center p-8"
@@ -148,5 +148,5 @@ function handleBack() {
       :status-meta-by-key="statusMetaByKey"
       @back="handleBack"
     />
-  </div>
+  </main>
 </template>

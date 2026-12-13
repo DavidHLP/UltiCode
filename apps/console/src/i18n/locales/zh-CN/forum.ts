@@ -45,6 +45,22 @@ export default {
     customLabel: "自定义标签",
     selectTags: "选择帖子标签",
     removeTag: "移除标签 {tag}",
+    template: `## 背景
+
+简要说明问题背景。
+
+## 尝试过程
+
+- 你试过哪些方法？
+- 得到了什么结果？
+
+## 问题
+
+你希望大家帮忙解决什么问题？
+`,
+    bodyCount: "正文 {count} / {limit}",
+    bodyTooLong:
+      "当前正文栏最多可保存 {limit} 个字符，部分表情按两个字符计算。请缩短正文后再保存。",
     editorMarkdown: "编辑器 (Markdown)",
     livePreview: "实时预览",
     untitled: "无标题帖子",
@@ -148,6 +164,7 @@ export default {
 
   // Actions
   actions: {
+    more: "更多操作",
     upvote: "赞同",
     downvote: "反对",
     save: "收藏",

@@ -2,6 +2,8 @@ import type { Component } from "vue";
 import {
   Flame,
   LayoutGrid,
+  ChartNoAxesCombined,
+  Settings,
   TrendingUp,
   Globe,
   Home,
@@ -35,6 +37,7 @@ export interface SidebarItem {
 export interface SidebarSection {
   name: string;
   items: SidebarItem[];
+  direct?: boolean;
   collapsible?: boolean;
   requiresAuth?: boolean;
 }
@@ -140,38 +143,16 @@ export const contestSidebarData: SidebarSection[] = [
 
 export const personalSidebarData: SidebarSection[] = [
   {
-    name: "sidebar.personal.accountSettings",
-    collapsible: true,
+    name: "sidebar.personal.account",
+    direct: true,
     requiresAuth: true,
     items: [
       {
-        title: "sidebar.personal.accountSettingsGeneral",
-        url: "/personal/account/general",
-        icon: User,
+        title: "sidebar.personal.overview",
+        url: "/personal/dashboard",
+        icon: ChartNoAxesCombined,
       },
-      {
-        title: "sidebar.personal.accountSettingsSecurity",
-        url: "/personal/account/security",
-        icon: Lock,
-      },
-      {
-        title: "sidebar.personal.accountSettingsNotifications",
-        url: "/personal/account/notifications",
-        icon: Bell,
-      },
-    ],
-  },
-  {
-    name: "sidebar.personal.profile",
-    requiresAuth: true,
-    items: [
       { title: "sidebar.personal.profile", url: "/personal", icon: User },
-    ],
-  },
-  {
-    name: "sidebar.personal.notifications",
-    requiresAuth: true,
-    items: [
       {
         title: "sidebar.personal.notifications",
         url: "/personal/notifications",
@@ -208,6 +189,28 @@ export const personalSidebarData: SidebarSection[] = [
         title: "sidebar.personal.bookmarks",
         url: "/personal/bookmarks",
         icon: Bookmark,
+      },
+    ],
+  },
+  {
+    name: "sidebar.personal.accountSettings",
+    collapsible: true,
+    requiresAuth: true,
+    items: [
+      {
+        title: "sidebar.personal.accountSettingsGeneral",
+        url: "/personal/account/general",
+        icon: Settings,
+      },
+      {
+        title: "sidebar.personal.accountSettingsSecurity",
+        url: "/personal/account/security",
+        icon: Lock,
+      },
+      {
+        title: "sidebar.personal.accountSettingsNotifications",
+        url: "/personal/account/notifications",
+        icon: Bell,
       },
     ],
   },

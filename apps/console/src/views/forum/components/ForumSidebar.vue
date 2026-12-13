@@ -7,7 +7,7 @@ import type {
 import { useI18n } from "vue-i18n";
 
 defineProps<{
-  community?: ForumCommunity | null;
+  community: ForumCommunity;
   rules?: ForumCommunityRule[];
   links?: ForumCommunityLink[];
 }>();
@@ -16,14 +16,13 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <aside class="hidden w-[312px] flex-none space-y-4 lg:block">
+  <aside class="min-w-0 [overflow-wrap:anywhere]">
     <!-- Community Info (when viewing specific community) -->
     <div
-      v-if="community"
       class="rounded-xl border bg-card text-card-foreground overflow-hidden shadow-sm"
     >
       <div
-        class="flex items-center gap-2 px-4 py-3 font-semibold p-4 font-medium"
+        class="px-4 pt-4 font-semibold"
         :style="{
           borderLeftColor: community.color || 'var(--status-special-mark)',
           borderLeftWidth: '4px',
@@ -119,21 +118,6 @@ const { t } = useI18n();
             </li>
           </ul>
         </div>
-      </div>
-    </div>
-
-    <!-- Default sidebar (when viewing all posts) -->
-    <div
-      v-else
-      class="rounded-xl border bg-card text-card-foreground overflow-hidden shadow-sm"
-    >
-      <div class="flex items-center gap-2 px-4 py-3 font-semibold">
-        {{ t("forum.sidebar.aboutCommunity") }}
-      </div>
-      <div class="p-4 text-sm text-muted-foreground leading-relaxed">
-        <p>
-          {{ t("forum.sidebar.welcome") }}
-        </p>
       </div>
     </div>
   </aside>

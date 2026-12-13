@@ -11,6 +11,7 @@ const settingsReturnFocus = ref<HTMLElement | null>(null);
 const openMobile = ref(false);
 const sidebarState = ref("expanded");
 const isMobile = ref(false);
+const signedIn = ref(false);
 const route = reactive<{ path: string; query: Record<string, string> }>({
   path: "/problemset",
   query: {},
@@ -25,7 +26,7 @@ vi.mock("@ulticode/theme", () => ({
   useAppearance: () => ({ settingsOpen, settingsReturnFocus }),
 }));
 vi.mock("@/stores/auth", () => ({
-  useAuthStore: () => ({ isAuthenticated: false, user: null }),
+  useAuthStore: () => ({ isAuthenticated: signedIn.value, user: null }),
 }));
 vi.mock("@/api/forum", () => ({ fetchForumCommunities: vi.fn() }));
 vi.mock("@/api/accountSessions", () => ({ accountSessions: {} }));
@@ -90,6 +91,7 @@ function mountSidebar() {
 
 describe("AppSidebar mobile overlays", () => {
   beforeEach(() => {
+    signedIn.value = false;
     settingsOpen.value = false;
     settingsReturnFocus.value = null;
     openMobile.value = false;
@@ -286,6 +288,40 @@ describe("AppSidebar mobile overlays", () => {
       }
     },
   );
+
+  it("keeps personal destinations one click away even with the desktop rail collapsed", async () => {
+    signedIn.value = true;
+    route.path = "/personal/dashboard";
+    const wrapper = mount(AppSidebar, {
+      global: {
+        stubs: {
+          Calendars: true,
+          NavUser: true,
+          RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
+        },
+      },
+    });
+    try {
+      for (const state of ["expanded", "collapsed"]) {
+        sidebarState.value = state;
+        await nextTick();
+        expect(
+          wrapper
+            .get('a[href="/personal/dashboard"]')
+            .attributes("data-active"),
+        ).toBe("true");
+        for (const path of ["/personal", "/personal/notifications"]) {
+          const link = wrapper.get(`a[href="${path}"]`);
+          expect(link.attributes("data-active")).toBeUndefined();
+          expect(
+            wrapper.find(`button[aria-label="${link.text()}"]`).exists(),
+          ).toBe(false);
+        }
+      }
+    } finally {
+      wrapper.unmount();
+    }
+  });
 
   it("builds forum category links from real communities", async () => {
     route.path = "/forum/c/general";

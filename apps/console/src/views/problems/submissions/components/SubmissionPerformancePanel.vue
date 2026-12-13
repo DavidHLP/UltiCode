@@ -291,7 +291,7 @@ onBeforeUnmount(() => {
                   {{ t("problem.submissions.runtimeDistribution") }}
                 </div>
               </div>
-              <span class="font-mono text-xs uppercase text-muted-foreground">
+              <span class="font-mono text-xs text-muted-foreground">
                 ms
               </span>
             </div>
@@ -329,7 +329,7 @@ onBeforeUnmount(() => {
                   {{ t("problem.submissions.memoryDistribution") }}
                 </div>
               </div>
-              <span class="font-mono text-xs uppercase text-muted-foreground">
+              <span class="font-mono text-xs text-muted-foreground">
                 MB
               </span>
             </div>

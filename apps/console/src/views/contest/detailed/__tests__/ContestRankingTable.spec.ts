@@ -46,6 +46,16 @@ function table() {
 }
 
 describe("ContestRankingTable", () => {
+  it("reports the solved count once per contestant", async () => {
+    const wrapper = table();
+    await wrapper.setProps({ rankings: [{ ...row(1), problemsSolved: 7 }] });
+    const cells = wrapper.findAll("tbody td").map((cell) => cell.text());
+    expect(cells.filter((value) => value === "7")).toHaveLength(1);
+    expect(wrapper.get("thead").text()).toContain(
+      "contest.detail.rankingHeaders.problemsSolved",
+    );
+  });
+
   it("uses page controls and keeps every supplied row", async () => {
     const wrapper = table();
     expect(

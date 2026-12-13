@@ -15,7 +15,8 @@ vi.mock("@/composables/useForumThread", () => ({
       id: "thread-1",
       title: "Thread",
       createdAt: "2026-01-01T00:00:00Z",
-      body: "## First section\n\nBody",
+      excerpt: "Short summary",
+      body: "## First section\n\n```js\nreturn 42\n**Inside code**\n```\n\n<img src=x onerror=alert(1)>",
       comments: [],
       stats: { comments: 0 },
     }),
@@ -33,6 +34,23 @@ vi.mock("@/composables/useContentNavigation", () => ({
     scrollToHeading,
   }),
 }));
+
+it("renders the outline target and code from the full post instead of its summary", () => {
+  const view = shallowMount(ForumThreadView, {
+    global: {
+      stubs: { RouterLink: true, ThreadContent: false },
+      renderStubDefaultSlot: true,
+    },
+  });
+  try {
+    expect(view.get("h2#first-section").text()).toContain("First section");
+    expect(view.get("pre code").text()).toContain("return 42");
+    expect(view.text()).not.toContain("Short summary");
+    expect(view.find("[onerror]").exists()).toBe(false);
+  } finally {
+    view.unmount();
+  }
+});
 
 it("uses the loaded comment count for both the action bar and section heading", () => {
   const view = shallowMount(ForumThreadView, {
@@ -87,6 +105,7 @@ it("portals the narrow layout outline outside the clipped card and closes after 
     await flushPromises();
     const outline = document.querySelector('[data-slot="popover-content"]');
     expect(outline).not.toBeNull();
+    expect(outline!.textContent).not.toContain("Inside code");
     expect(view.element.contains(outline)).toBe(false);
     const focus = vi.spyOn(trigger.element, "focus");
     const heading = Array.from(outline!.querySelectorAll("button")).find(

@@ -45,7 +45,7 @@ export default {
     username: "Username",
     usernamePlaceholder: "Enter a username",
     name: "Display name",
-    namePlaceholder: "How should we display your name?",
+    namePlaceholder: "Display name (optional)",
     email: "Email",
     emailPlaceholder: "Enter your email address",
     password: "Password",

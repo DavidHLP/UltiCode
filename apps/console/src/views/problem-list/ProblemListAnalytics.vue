@@ -1,14 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import type { Problem } from "@/types/problem";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@ulticode/design-system/ui/card";
+import { Button } from "@ulticode/design-system/ui/button";
+import { ChevronDown } from "@lucide/vue";
 import { Progress } from "@ulticode/design-system/ui/progress";
-import DonutChart from "@/components/charts/DonutChart.vue";
 import { useI18n } from "vue-i18n";
 
 interface Props {
@@ -18,17 +13,7 @@ interface Props {
 const props = defineProps<Props>();
 const { t } = useI18n();
 
-const statusCategories = ["Solved", "Attempted", "Todo"] as const;
-const statusColorTokens = {
-  Solved: "--status-success-mark",
-  Attempted: "--status-warning-mark",
-  Todo: "--muted-foreground",
-};
-
-const statusColorScale = computed(() =>
-  statusCategories.map((label) => `var(${statusColorTokens[label]})`),
-);
-
+const showDifficulty = ref(false);
 const statusDistribution = computed(() => {
   const derived = props.problems.reduce(
     (acc, problem) => {
@@ -41,18 +26,23 @@ const statusDistribution = computed(() => {
     { solved: 0, attempted: 0, todo: 0 },
   );
   return [
-    { label: t("problem.status.solved"), value: derived.solved },
-    { label: t("problem.status.attempted"), value: derived.attempted },
-    { label: t("problem.status.todo"), value: derived.todo },
+    {
+      label: t("problem.status.solved"),
+      value: derived.solved,
+      color: "bg-status-success-mark",
+    },
+    {
+      label: t("problem.status.attempted"),
+      value: derived.attempted,
+      color: "bg-status-warning-mark",
+    },
+    {
+      label: t("problem.status.todo"),
+      value: derived.todo,
+      color: "bg-muted-foreground",
+    },
   ];
 });
-
-const donutData = computed(() =>
-  statusDistribution.value.map((item) => ({
-    name: item.label,
-    total: item.value,
-  })),
-);
 
 const difficultyStats = computed(() => {
   const buckets = ["EASY", "MEDIUM", "HARD"] as const;
@@ -87,72 +77,79 @@ const progressPercentage = computed(() => {
   const solved = props.problems.filter((p) => p.status === "solved").length;
   return Math.round((solved / total) * 100);
 });
-
-const donutValueFormatter = (tick: number | Date) =>
-  typeof tick === "number" ? `${tick}` : "";
 </script>
 
 <template>
-  <div class="space-y-6">
-    <!-- Progress Overview -->
-    <Card>
-      <CardHeader class="pb-2">
-        <CardTitle>{{ t("problem.problemList.analytics.progress") }}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div class="flex items-center justify-between mb-2">
-          <span class="text-sm text-muted-foreground">{{
-            t("problem.problemList.analytics.overallCompletion")
-          }}</span>
-          <span class="text-xl font-bold">{{ progressPercentage }}%</span>
-        </div>
-        <Progress :model-value="progressPercentage" class="h-2 mb-6" />
-
-        <DonutChart
-          index="name"
-          :category="'total'"
-          :data="donutData"
-          :value-formatter="donutValueFormatter"
-          :colors="statusColorScale"
-          :show-legend="true"
+  <section
+    class="rounded-xl border bg-card px-4 py-2 text-sm tabular-nums text-card-foreground"
+  >
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+      <div class="flex flex-1 items-center gap-3">
+        <span class="whitespace-nowrap font-medium">{{
+          t("problem.problemList.analytics.progress")
+        }}</span>
+        <Progress
+          :model-value="progressPercentage"
+          :aria-label="t('problem.problemList.analytics.overallCompletion')"
+          class="h-2 min-w-16"
         />
-      </CardContent>
-    </Card>
-
-    <!-- Difficulty Breakdown -->
-    <Card>
-      <CardHeader class="pb-4">
-        <CardTitle>{{
-          t("problem.problemList.analytics.difficulty")
-        }}</CardTitle>
-      </CardHeader>
-      <CardContent class="space-y-5">
+        <strong>{{ progressPercentage }}%</strong>
+      </div>
+      <dl
+        class="order-last flex w-full flex-wrap justify-between gap-x-4 gap-y-1 @xl/list:order-none @xl/list:w-auto"
+      >
         <div
-          v-for="stat in difficultyStats"
-          :key="stat.difficulty"
-          class="space-y-1.5"
+          v-for="item in statusDistribution"
+          :key="item.label"
+          class="flex items-center gap-1.5"
         >
-          <div class="flex justify-between text-sm font-medium">
-            <span
-              :class="{
-                'text-chart-easy': stat.difficulty === 'EASY',
-                'text-chart-medium': stat.difficulty === 'MEDIUM',
-                'text-chart-hard': stat.difficulty === 'HARD',
-              }"
-              >{{ stat.label }}</span
-            >
-            <span class="text-muted-foreground">
-              <span class="text-foreground">{{ stat.solved }}</span> /
-              {{ stat.total }}
-            </span>
-          </div>
-          <Progress
-            :model-value="stat.percentage"
-            class="h-1.5"
-            :indicator-class="stat.colorClass"
-          />
+          <dt class="flex items-center gap-1.5 text-muted-foreground">
+            <span class="size-2 rounded-full" :class="item.color" />
+            {{ item.label }}
+          </dt>
+          <dd class="font-semibold">{{ item.value }}</dd>
         </div>
-      </CardContent>
-    </Card>
-  </div>
+      </dl>
+      <Button
+        variant="ghost"
+        size="sm"
+        :aria-expanded="showDifficulty"
+        @click="showDifficulty = !showDifficulty"
+      >
+        {{ t("problem.problemList.analytics.difficulty") }}
+        <ChevronDown :class="{ 'rotate-180': showDifficulty }" />
+      </Button>
+    </div>
+    <div
+      v-if="showDifficulty"
+      class="mt-2 grid gap-4 border-t py-3 @md/list:grid-cols-3"
+    >
+      <div
+        v-for="stat in difficultyStats"
+        :key="stat.difficulty"
+        class="space-y-1.5"
+      >
+        <div class="flex justify-between text-sm font-medium">
+          <span
+            :class="{
+              'text-chart-easy': stat.difficulty === 'EASY',
+              'text-chart-medium': stat.difficulty === 'MEDIUM',
+              'text-chart-hard': stat.difficulty === 'HARD',
+            }"
+            >{{ stat.label }}</span
+          >
+          <span class="text-muted-foreground">
+            <span class="text-foreground">{{ stat.solved }}</span> /
+            {{ stat.total }}
+          </span>
+        </div>
+        <Progress
+          :model-value="stat.percentage"
+          :aria-label="stat.label"
+          class="h-1.5"
+          :indicator-class="stat.colorClass"
+        />
+      </div>
+    </div>
+  </section>
 </template>

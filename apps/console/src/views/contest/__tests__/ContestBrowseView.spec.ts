@@ -1,4 +1,5 @@
 import { mount, flushPromises } from "@vue/test-utils";
+import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ContestBrowseView from "../ContestBrowseView.vue";
@@ -10,11 +11,6 @@ import {
 } from "@/api/contest";
 import type { ContestListItem, PaginatedResult } from "@/types/contest";
 
-const route = vi.hoisted(() => ({ query: {} as Record<string, unknown> }));
-vi.mock("vue-router", () => ({
-  useRoute: () => route,
-  useRouter: () => ({ replace: vi.fn().mockResolvedValue(undefined) }),
-}));
 vi.mock("vue-i18n", async (importOriginal) => ({
   ...(await importOriginal<typeof import("vue-i18n")>()),
   useI18n: () => ({ t: (key: string) => key }),
@@ -36,10 +32,32 @@ const cachedContest = {
   slug: "cached",
   title: "Cached contest",
 } as ContestListItem;
-function render(tab = "ongoing") {
+function browseRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      {
+        path: "/contest/browse",
+        name: "contest-browse",
+        component: ContestBrowseView,
+      },
+      {
+        path: "/contest/browse/past",
+        name: "contest-browse-past",
+        component: ContestBrowseView,
+        props: { initialTab: "finished" },
+      },
+      { path: "/contest/past", redirect: { name: "contest-browse-past" } },
+    ],
+  });
+}
+
+async function render(tab = "ongoing") {
+  const router = browseRouter();
+  await router.push({ name: "contest-browse", query: { tab } });
   return mount(ContestBrowseView, {
-    props: { initialTab: tab },
     global: {
+      plugins: [router],
       stubs: {
         ContestCard: {
           props: ["contest"],
@@ -51,7 +69,6 @@ function render(tab = "ongoing") {
 }
 beforeEach(() => {
   setActivePinia(createPinia());
-  route.query = {};
   vi.mocked(fetchRunningContests).mockReset().mockResolvedValue(emptyPage);
   vi.mocked(fetchUpcomingContests).mockReset().mockResolvedValue(emptyPage);
   vi.mocked(fetchPastContests).mockReset().mockResolvedValue(emptyPage);
@@ -64,7 +81,7 @@ describe("ContestBrowseView read failures", () => {
       vi.mocked(fetchRunningContests).mockRejectedValueOnce(
         new Error("offline"),
       );
-      const wrapper = render(tab);
+      const wrapper = await render(tab);
       try {
         await flushPromises();
         expect(wrapper.get('[role="alert"]').text()).toContain(
@@ -104,7 +121,7 @@ describe("ContestBrowseView read failures", () => {
         store.pastContestsTotal = 21;
       }
       vi.mocked(fetchPastContests).mockRejectedValueOnce(new Error("offline"));
-      const wrapper = render("finished");
+      const wrapper = await render("finished");
       try {
         await flushPromises();
         expect(wrapper.get('[role="alert"]').text()).toContain(
@@ -114,7 +131,7 @@ describe("ContestBrowseView read failures", () => {
         expect(wrapper.find('[data-testid="contest-card"]').exists()).toBe(
           false,
         );
-        expect(wrapper.text()).not.toContain("Next page");
+        expect(wrapper.text()).not.toContain("common.pagination.nextPage");
         await wrapper.get('[role="alert"] button').trigger("click");
         await flushPromises();
         expect(wrapper.find('[role="alert"]').exists()).toBe(false);
@@ -134,7 +151,7 @@ describe("ContestBrowseView read failures", () => {
       items: [cachedContest],
       total: 1,
     });
-    const wrapper = render("finished");
+    const wrapper = await render("finished");
     try {
       await flushPromises();
       expect(wrapper.find('[role="alert"]').exists()).toBe(false);
@@ -154,7 +171,7 @@ describe("ContestBrowseView read failures", () => {
       }),
     );
     vi.mocked(fetchRunningContests).mockRejectedValueOnce(new Error("offline"));
-    const wrapper = render();
+    const wrapper = await render();
     try {
       await flushPromises();
       expect(wrapper.find('[role="tab"]').exists()).toBe(false);
@@ -167,4 +184,44 @@ describe("ContestBrowseView read failures", () => {
       wrapper.unmount();
     }
   });
+});
+
+it("returns to finished contests on repeated history navigation", async () => {
+  const router = browseRouter();
+  await router.push("/contest/past");
+  const wrapper = mount(RouterView, { global: { plugins: [router] } });
+  try {
+    await flushPromises();
+    expect(wrapper.text()).toContain("contest.list.noFinishedHint");
+    await wrapper
+      .findAll('[role="tab"]')[0]!
+      .trigger("mousedown", { button: 0 });
+    await flushPromises();
+    expect(wrapper.text()).toContain("contest.list.noContestsHint");
+    await router.push("/contest/past");
+    await flushPromises();
+    expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toContain(
+      "contest.list.finished",
+    );
+    expect(wrapper.text()).toContain("contest.list.noFinishedHint");
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it("labels history pagination in the active locale", async () => {
+  vi.mocked(fetchPastContests).mockResolvedValueOnce({
+    ...emptyPage,
+    items: [cachedContest],
+    total: 21,
+    totalPages: 3,
+  });
+  const wrapper = await render("finished");
+  try {
+    await flushPromises();
+    expect(wrapper.text()).toContain("common.pagination.previousPage");
+    expect(wrapper.text()).toContain("common.pagination.nextPage");
+  } finally {
+    wrapper.unmount();
+  }
 });

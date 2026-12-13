@@ -53,6 +53,7 @@ export default {
 
   // Details
   details: {
+    empty: "(empty)",
     testcasesPassed: "Testcases Passed",
     runtime: "Runtime",
     memory: "Memory",
@@ -68,6 +69,7 @@ export default {
 
   // Actions
   actions: {
+    backToEditor: "Back to editor",
     viewDetails: "View Details",
     resubmit: "Resubmit",
     copyCode: "Copy Code",

@@ -3,9 +3,18 @@ import ProblemExplorer from "@/components/problem/ProblemExplorer.vue";
 import ProblemSetSidebar from "@/components/problem/ProblemSetSidebar.vue";
 import FeaturedBanners from "@/components/problem/FeaturedBanners.vue";
 import { useRoute } from "vue-router";
-import { computed, onMounted } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { Button } from "@ulticode/design-system/ui/button";
+import { useSidebar } from "@ulticode/design-system/ui/sidebar";
+import { ChevronDown } from "@lucide/vue";
 
+const sidebar = useSidebar(null);
+const showCollections = ref(false);
+const needsCollections = computed(
+  () =>
+    !sidebar || sidebar.isMobile.value || sidebar.state.value === "collapsed",
+);
 const route = useRoute();
 const { t } = useI18n();
 
@@ -20,23 +29,24 @@ onMounted(() => {
 </script>
 
 <template>
-  <div
-    class="@container/problemset max-w-7xl mx-auto w-full animate-in fade-in slide-in-from-bottom-4 duration-500 pb-10"
-  >
-    <div
-      class="grid grid-cols-1 items-start gap-6 @3xl/problemset:grid-cols-[minmax(0,1fr)_18rem]"
-    >
-      <main class="order-2 @3xl/problemset:order-1 min-w-0 space-y-6">
-        <FeaturedBanners />
-        <ProblemExplorer :initial-category="category" />
-      </main>
-
-      <aside
-        data-testid="problem-set-sidebar"
-        class="order-1 @3xl/problemset:order-2 min-w-0 w-full max-w-md mx-auto @3xl/problemset:max-w-none @3xl/problemset:mx-0 space-y-6 @3xl/problemset:sticky @3xl/problemset:top-20"
+  <section class="@container/problemset mx-auto w-full max-w-7xl space-y-4 pb-10">
+    <header class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="text-2xl font-semibold tracking-tight">
+        {{ t("problem.list.title") }}
+      </h1>
+      <Button
+        v-if="needsCollections"
+        variant="outline"
+        size="sm"
+        :aria-expanded="showCollections"
+        @click="showCollections = !showCollections"
       >
-        <ProblemSetSidebar />
-      </aside>
-    </div>
-  </div>
+        {{ t("problem.banners.collections") }}
+        <ChevronDown :class="{ 'rotate-180': showCollections }" />
+      </Button>
+    </header>
+    <FeaturedBanners v-if="needsCollections && showCollections" />
+    <ProblemSetSidebar />
+    <ProblemExplorer :initial-category="category" />
+  </section>
 </template>

@@ -37,7 +37,7 @@ const handleRemove = (e: Event, problem: EnrichedProblem) => {
 
 <template>
   <div
-    class="rounded-xl border bg-card text-card-foreground overflow-hidden [&_table]:table-fixed [&_table]:min-w-[30rem]"
+    class="@container/results [&_td]:py-2 overflow-hidden rounded-xl border bg-card text-card-foreground [&_table]:table-fixed [&_table]:min-w-[19rem]"
   >
     <DataTable
       :data="displayedProblems"
@@ -54,13 +54,16 @@ const handleRemove = (e: Event, problem: EnrichedProblem) => {
           <TableHead
             v-for="column in columns"
             :key="column.key"
-            :class="
-              column.key === 'status'
-                ? 'w-[50px] px-2 text-center'
-                : ['px-4', column.headerClass]
-            "
+            class="bg-muted/40 px-1 text-xs text-muted-foreground @md/results:px-3"
+            :class="column.headerClass"
           >
-            <span :class="column.key === 'status' ? 'sr-only' : undefined">
+            <span
+              :class="
+                ['status', 'actions'].includes(column.key)
+                  ? 'sr-only'
+                  : undefined
+              "
+            >
               {{ column.header }}
             </span>
           </TableHead>
@@ -84,7 +87,8 @@ const handleRemove = (e: Event, problem: EnrichedProblem) => {
       <template #cell-title="{ item: problem }">
         <div class="flex min-w-0 items-center gap-2">
           <span
-            class="truncate font-bold text-foreground transition-colors duration-200 hover:underline hover:decoration-primary"
+            :title="(problem as EnrichedProblem).title"
+            class="line-clamp-2 whitespace-normal font-medium [overflow-wrap:anywhere] hover:underline @md/results:line-clamp-1"
             >{{ (problem as EnrichedProblem).id }}.
             {{ (problem as EnrichedProblem).title }}</span
           >
@@ -116,7 +120,7 @@ const handleRemove = (e: Event, problem: EnrichedProblem) => {
 
       <template #cell-difficulty="{ item: problem }">
         <span
-          class="font-sans text-xs font-semibold px-2 py-0.5 rounded-md inline-block tracking-wide"
+          class="inline-block rounded-md px-1.5 py-0.5 text-xs font-semibold"
           :class="
             getDifficultyBadgeClass((problem as EnrichedProblem).difficulty)
           "
@@ -134,7 +138,8 @@ const handleRemove = (e: Event, problem: EnrichedProblem) => {
         <Button
           variant="ghost"
           size="icon"
-          class="w-8"
+          class="size-8"
+          :aria-label="`${t('problem.problemList.removeFromList')}: ${(problem as EnrichedProblem).title}`"
           @click="
             (e: MouseEvent) => handleRemove(e, problem as EnrichedProblem)
           "

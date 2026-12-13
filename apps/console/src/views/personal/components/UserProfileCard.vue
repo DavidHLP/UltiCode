@@ -5,9 +5,15 @@ import {
   AvatarImage,
 } from "@ulticode/design-system/ui/avatar";
 import { Button } from "@ulticode/design-system/ui/button";
-import { Badge } from "@ulticode/design-system/ui/badge";
 import { formatDate } from "@/utils/datetime";
-import { MapPin, Link as LinkIcon, Calendar, Zap, Edit } from "@lucide/vue";
+import {
+  MapPin,
+  Link as LinkIcon,
+  Calendar,
+  Trophy,
+  ChartNoAxesCombined,
+  Edit,
+} from "@lucide/vue";
 import { IconBrandGithub, IconBrandTwitter } from "@tabler/icons-vue";
 
 import { RouterLink } from "vue-router";
@@ -28,124 +34,100 @@ const { normalizedAvatar } = useAvatar(
 </script>
 
 <template>
-  <div
-    class="relative overflow-hidden rounded-lg border bg-card p-4 md:p-6 shadow-[var(--shadow-float)]"
-  >
-    <div
-      class="absolute right-0 top-0 h-32 w-32 -translate-y-8 translate-x-8 rounded-full bg-primary/10 blur-3xl"
-    ></div>
-    <div
-      class="absolute bottom-0 left-0 h-32 w-32 translate-y-8 -translate-x-8 rounded-full bg-primary/5 blur-3xl"
-    ></div>
-
-    <div class="relative flex flex-col gap-6 md:flex-row md:items-center">
-      <div class="shrink-0 flex justify-center md:block">
-        <div class="relative group">
+  <section class="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:gap-5">
+    <Avatar class="size-20 shrink-0">
+      <AvatarImage :src="normalizedAvatar" :alt="user.name" />
+      <AvatarFallback>{{
+        user.username.substring(0, 2).toUpperCase()
+      }}</AvatarFallback>
+    </Avatar>
+    <div class="min-w-0 flex-1 space-y-3 [overflow-wrap:anywhere]">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h1 class="text-2xl font-bold tracking-tight">
+            {{ user.name || user.username }}
+          </h1>
           <div
-            class="absolute -inset-1 rounded-lg bg-primary opacity-20 blur-sm group-hover:opacity-40 transition duration-500"
-          ></div>
-          <Avatar class="h-24 w-24 relative">
-            <AvatarImage :src="normalizedAvatar" :alt="user.name" />
-            <AvatarFallback>{{
-              user.username.substring(0, 2).toUpperCase()
-            }}</AvatarFallback>
-          </Avatar>
-          <div
-            class="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-[var(--shadow-float)] border-4 border-background"
-            :title="t('personal.profile.proMember')"
+            class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground"
           >
-            <Zap class="h-3.5 w-3.5 fill-current" />
+            <span>@{{ user.username }}</span>
+            <span
+              v-if="user.globalRank != null"
+              class="inline-flex items-center gap-1 tabular-nums"
+            >
+              <Trophy class="size-4" aria-hidden="true" />
+              {{ t("personal.profile.globalRank") }} #{{
+                user.globalRank.toLocaleString()
+              }}
+            </span>
           </div>
         </div>
-      </div>
-
-      <div class="flex flex-1 flex-col space-y-3 text-center md:text-left">
-        <div
-          class="flex flex-col md:flex-row md:items-center justify-between gap-3"
-        >
-          <div class="space-y-0.5">
-            <h1
-              class="text-2xl md:text-3xl font-extrabold tracking-tighter text-foreground"
-            >
-              {{ user.name || user.username }}
-            </h1>
-            <div
-              class="flex items-center justify-center md:justify-start gap-2"
-            >
-              <span class="text-base font-medium text-muted-foreground"
-                >@{{ user.username }}</span
-              >
-              <Badge variant="secondary" class="px-2 py-0 h-5">
-                {{ t("personal.profile.proBadge") }}
-              </Badge>
-            </div>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            class="gap-1.5 self-center md:self-start px-4"
-            as-child
-          >
+        <div class="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" as-child>
             <RouterLink to="/personal/account">
-              <Edit class="h-4 w-4" />
-              {{ t("personal.profile.editProfile") }}
+              <Edit class="size-4" />{{ t("personal.profile.editProfile") }}
+            </RouterLink>
+          </Button>
+          <Button size="sm" as-child>
+            <RouterLink to="/personal/dashboard">
+              <ChartNoAxesCombined class="size-4" />{{
+                t("personal.dashboard.title")
+              }}
             </RouterLink>
           </Button>
         </div>
+      </div>
+      <p class="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+        {{ user.bio || t("personal.profile.noBio") }}
+      </p>
 
-        <p class="max-w-2xl text-base leading-relaxed text-muted-foreground">
-          {{ user.bio || t("personal.profile.noBio") }}
-        </p>
-
+      <div class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
         <div
-          class="flex flex-wrap justify-center md:justify-start gap-x-6 gap-y-3 text-sm font-medium"
+          class="flex items-center gap-1.5 text-muted-foreground"
+          v-if="user.location"
         >
-          <div
-            class="flex items-center gap-1.5 text-muted-foreground"
-            v-if="user.location"
+          <MapPin class="h-4 w-4 text-primary/70" />
+          <span>{{ user.location }}</span>
+        </div>
+        <div class="flex items-center gap-1.5" v-if="user.website">
+          <LinkIcon class="h-4 w-4 text-primary/70" />
+          <a
+            :href="user.website"
+            class="text-primary hover:underline transition-all underline-offset-4"
+            target="_blank"
+            rel="noopener noreferrer"
+            >{{ user.website.replace(/^https?:\/\//, "") }}</a
           >
-            <MapPin class="h-4 w-4 text-primary/70" />
-            <span>{{ user.location }}</span>
-          </div>
-          <div class="flex items-center gap-1.5" v-if="user.website">
-            <LinkIcon class="h-4 w-4 text-primary/70" />
-            <a
-              :href="user.website"
-              class="text-primary hover:underline transition-all underline-offset-4"
-              target="_blank"
-              rel="noopener noreferrer"
-              >{{ user.website.replace(/^https?:\/\//, "") }}</a
-            >
-          </div>
-          <div
-            class="flex items-center gap-1.5 text-muted-foreground"
-            v-if="user.github"
-          >
-            <IconBrandGithub class="h-4 w-4 text-primary/70" />
-            <span>{{ user.github }}</span>
-          </div>
-          <div
-            class="flex items-center gap-1.5 text-muted-foreground"
-            v-if="user.twitter"
-          >
-            <IconBrandTwitter class="h-4 w-4 text-primary/70" />
-            <span>{{ user.twitter }}</span>
-          </div>
-          <div class="flex items-center gap-1.5 text-muted-foreground">
-            <Calendar class="h-4 w-4 text-primary/70" />
-            <span>{{
-              t("personal.profile.joinedDate", {
-                date: user.joinedAt
-                  ? formatDate(user.joinedAt, undefined, {
-                      month: "long",
-                      year: "numeric",
-                    })
-                  : "Recently",
-              })
-            }}</span>
-          </div>
+        </div>
+        <div
+          class="flex items-center gap-1.5 text-muted-foreground"
+          v-if="user.github"
+        >
+          <IconBrandGithub class="h-4 w-4 text-primary/70" />
+          <span>{{ user.github }}</span>
+        </div>
+        <div
+          class="flex items-center gap-1.5 text-muted-foreground"
+          v-if="user.twitter"
+        >
+          <IconBrandTwitter class="h-4 w-4 text-primary/70" />
+          <span>{{ user.twitter }}</span>
+        </div>
+        <div
+          v-if="user.joinedAt"
+          class="flex items-center gap-1.5 text-muted-foreground"
+        >
+          <Calendar class="h-4 w-4 text-primary/70" />
+          <span>{{
+            t("personal.profile.joinedDate", {
+              date: formatDate(user.joinedAt, undefined, {
+                month: "long",
+                year: "numeric",
+              }),
+            })
+          }}</span>
         </div>
       </div>
     </div>
-  </div>
+  </section>
 </template>

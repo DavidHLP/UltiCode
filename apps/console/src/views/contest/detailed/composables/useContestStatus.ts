@@ -73,7 +73,7 @@ export function useContestStatus(
 
     if (value.status === "UPCOMING") {
       const remaining = Math.max(0, Math.floor((startMs - now) / 1000));
-      statusLabel.value = t("contest.detail.notStarted");
+      statusLabel.value = t("contest.time.startsIn");
       statusCountdown.value = formatCountdown(remaining);
       statusHint.value = isRegistered.value
         ? t("contest.detail.youAreRegistered")
@@ -86,7 +86,7 @@ export function useContestStatus(
       const remaining = Math.max(0, Math.floor(((endMs ?? now) - now) / 1000));
       const total = Math.max(1, Math.floor(((endMs ?? now) - startMs) / 1000));
       const elapsed = Math.min(total, Math.max(0, total - remaining));
-      statusLabel.value = t("contest.detail.inProgress");
+      statusLabel.value = t("contest.time.endsIn");
       statusCountdown.value = formatCountdown(remaining);
       statusHint.value = t("contest.detail.submissionsLive");
       statusProgress.value = Math.min(

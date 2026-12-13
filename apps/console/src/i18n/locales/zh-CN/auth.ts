@@ -44,7 +44,7 @@ export default {
     username: "用户名",
     usernamePlaceholder: "请输入用户名",
     name: "显示名称",
-    namePlaceholder: "您希望如何展示您的名称？",
+    namePlaceholder: "显示名称（选填）",
     email: "邮箱",
     emailPlaceholder: "请输入邮箱地址",
     password: "密码",

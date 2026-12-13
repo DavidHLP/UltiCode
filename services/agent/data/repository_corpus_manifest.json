@@ -1,14 +1,14 @@
 [
   {
     "doc_id": "repository-product",
-    "version": "sha256-7e0dc47787c596fb981e5068a0c857bd3cc79504358709d7e5526942f1df35f4",
-    "chunk_id": "repository-product:sha256-7e0dc47787c596fb981e5068a0c857bd3cc79504358709d7e5526942f1df35f4:1",
+    "version": "sha256-0e165fe368b252e9cadda3909f44c3c7789e83a19d876664e9af3ae2ef6049d4",
+    "chunk_id": "repository-product:sha256-0e165fe368b252e9cadda3909f44c3c7789e83a19d876664e9af3ae2ef6049d4:1",
     "source_path": "docs/PRODUCT.md",
     "access_scope": "repository-public",
     "sample_kind": "real",
     "permission": "MIT:LICENSE:sha256:2be36e9d56578c1111740b6fe339ea3619cf1f2000af718f1a59e97d2e5d995c",
     "scope": "Repository documentation; local retrieval and evaluation under the included MIT license",
-    "source_position": "lines 46-46",
+    "source_position": "lines 52-52",
     "model_input_projection": "SourceHit.as_model_dict()",
     "source_trust": "untrusted-data",
     "content_digest": "sha256:292bc96e93f944cfc99229d7da3fe1471fe55237287c9ff2fc27baa29cadfcb1"

@@ -29,8 +29,8 @@
   },
   {
     "doc_id": "repository-development",
-    "version": "sha256-a8836b5d0a8ec722cd2a915999110690b5ee1c24dfa4c3a66b19c0be65b23f5e",
-    "chunk_id": "repository-development:sha256-a8836b5d0a8ec722cd2a915999110690b5ee1c24dfa4c3a66b19c0be65b23f5e:1",
+    "version": "sha256-e91b31e5aa8044b9c40edc9bb6d7b89bdfad2cdc8a2dcfd79ea19de031b4fbb8",
+    "chunk_id": "repository-development:sha256-e91b31e5aa8044b9c40edc9bb6d7b89bdfad2cdc8a2dcfd79ea19de031b4fbb8:1",
     "source_path": "docs/DEVELOPMENT.md",
     "access_scope": "repository-public",
     "sample_kind": "real",

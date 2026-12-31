@@ -190,7 +190,7 @@ class BackendAppApplicationTest {
     // ==================== Submission family (P7-RELOCATE-SUBMISSION-001) ====================
 
     @MockitoBean
-    private com.ulticode.app.api.service.ProblemFactsPort submissionProblemFactsPort;
+    private com.ulticode.modules.problem.port.ProblemFactsAdapter submissionProblemFactsPort;
     @MockitoBean
     private com.ulticode.app.api.service.UserExistencePort userExistencePort;
     @MockitoBean

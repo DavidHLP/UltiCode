@@ -1,5 +1,6 @@
 package com.ulticode.modules.problem.port;
 
+import com.ulticode.modules.contest.port.ContestProblemFactsPort;
 import com.ulticode.modules.problem.entity.Problem;
 import com.ulticode.modules.problem.entity.ProblemLanguage;
 import com.ulticode.modules.problem.mapper.ProblemLanguageMapper;
@@ -13,6 +14,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Production adapter for {@link ProblemFactsPort}. Owns every
@@ -30,7 +32,7 @@ import java.util.Map;
 @Component
 @org.springframework.context.annotation.Primary
 @RequiredArgsConstructor
-public class ProblemFactsAdapter implements ProblemFactsPort {
+public class ProblemFactsAdapter implements ProblemFactsPort, ContestProblemFactsPort {
 
     private final ProblemMapper problemMapper;
     private final ProblemLanguageMapper problemLanguageMapper;
@@ -54,7 +56,17 @@ public class ProblemFactsAdapter implements ProblemFactsPort {
 
     @Override
     public Map<Long, ProblemDisplayFacts> findDisplayFactsBatch(Collection<Long> problemIds) {
-        Map<Long, ProblemDisplayFacts> result = new LinkedHashMap<>();
+        return findFactsBatch(problemIds,
+                problem -> new ProblemDisplayFacts(problem.getId(), problem.getTitle(), problem.getSlug()));
+    }
+
+    @Override
+    public Map<Long, ContestProblemFacts> findContestProblemFactsBatch(Collection<Long> problemIds) {
+        return findFactsBatch(problemIds, ProblemFactsAdapter::contestFacts);
+    }
+
+    private <T> Map<Long, T> findFactsBatch(Collection<Long> problemIds, Function<Problem, T> toFacts) {
+        Map<Long, T> result = new LinkedHashMap<>();
         if (problemIds == null || problemIds.isEmpty()) {
             return result;
         }
@@ -63,15 +75,14 @@ public class ProblemFactsAdapter implements ProblemFactsPort {
             return result;
         }
         try {
-            List<Problem> problems = problemMapper.selectBatchIds(ids);
+            List<Problem> problems = problemMapper.selectByIds(ids);
             for (Problem problem : problems) {
                 if (problem != null) {
-                    result.put(problem.getId(),
-                            new ProblemDisplayFacts(problem.getId(), problem.getTitle(), problem.getSlug()));
+                    result.put(problem.getId(), toFacts.apply(problem));
                 }
             }
         } catch (RuntimeException e) {
-            log.debug("Failed to read batch problem display facts: {}", e.getMessage());
+            log.debug("Failed to read batch problem facts: {}", e.getMessage());
         }
         return result;
     }
@@ -122,18 +133,15 @@ public class ProblemFactsAdapter implements ProblemFactsPort {
         }
         try {
             Problem problem = problemMapper.selectById(problemId);
-            if (problem == null) {
-                return null;
-            }
-            return new ContestProblemFacts(
-                    problem.getId(),
-                    problem.getTitle(),
-                    problem.getSlug(),
-                    problem.getDifficulty(),
-                    problem.getAcceptanceRate());
+            return problem == null ? null : contestFacts(problem);
         } catch (RuntimeException e) {
             log.debug("Failed to read problem {} contest facts: {}", problemId, e.getMessage());
             return null;
         }
+    }
+
+    private static ContestProblemFacts contestFacts(Problem problem) {
+        return new ContestProblemFacts(problem.getId(), problem.getTitle(), problem.getSlug(),
+                problem.getDifficulty(), problem.getAcceptanceRate());
     }
 }

@@ -13,6 +13,8 @@ import com.ulticode.modules.problem.port.ProblemFactsAdapter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.RecoverableDataAccessException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -32,10 +34,11 @@ class DefaultContestProjectionProblemsTest {
     private final ContestMapper contests = mock(ContestMapper.class);
     private final ContestProblemMapper entries = mock(ContestProblemMapper.class);
     private final ProblemMapper problems = mock(ProblemMapper.class);
+    private final ProblemFactsAdapter facts = new ProblemFactsAdapter(problems, null);
     private final Contest contest = new Contest();
     private final ContestCatalogController catalog = new ContestCatalogController(
             new DefaultContestProjection(contests, entries, null, null, null, null,
-                    new ProblemFactsAdapter(problems, null), null, null, null), null);
+                    facts, null, null, null), null);
 
     @BeforeEach
     void resolveSlug() {
@@ -89,6 +92,65 @@ class DefaultContestProjectionProblemsTest {
         assertThat(catalog.getContestProblems("slug").getData()).isEmpty();
         assertThat(catalog.getContestProblems("slug").getData()).hasSize(1);
         verifyNoInteractions(problems);
+    }
+
+    @Test
+    void restoresNavigationAfterOneRecoverableDisconnect() {
+        when(entries.findByContestId("c")).thenReturn(List.of(entry("a", 7L), entry("b", 7L)));
+        Problem seven = new Problem();
+        seven.setId(7L);
+        seven.setSlug("seven");
+        when(problems.selectByIds(List.of(7L)))
+                .thenThrow(new RecoverableDataAccessException("connection lost"))
+                .thenReturn(List.of(seven));
+
+        assertThat(catalog.getContestProblems("slug").getData())
+                .extracting(ContestProblemVO::getSlug).containsExactly("seven", "seven");
+        verify(problems, times(2)).selectByIds(List.of(7L));
+        verifyNoMoreInteractions(problems);
+    }
+
+    @Test
+    void persistentDisconnectKeepsOrderedEntriesAfterOneBatchRetry() {
+        when(entries.findByContestId("c")).thenReturn(List.of(entry("a", 8L), entry("b", 7L)));
+        when(problems.selectByIds(List.of(8L, 7L))).thenThrow(new RecoverableDataAccessException("connection lost"));
+
+        var rows = catalog.getContestProblems("slug").getData();
+
+        assertThat(rows).extracting(ContestProblemVO::getId).containsExactly("a", "b");
+        assertThat(rows).extracting(ContestProblemVO::getSlug).containsExactly(null, null);
+        verify(problems, times(2)).selectByIds(List.of(8L, 7L));
+        verifyNoMoreInteractions(problems);
+    }
+
+    @Test
+    void neverRetriesWithAnActiveTransactionOrSynchronization() {
+        when(problems.selectByIds(List.of(7L))).thenThrow(new RecoverableDataAccessException("connection lost"));
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(facts.findContestProblemFactsBatch(List.of(7L))).isEmpty();
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+        verify(problems).selectByIds(List.of(7L));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(facts.findContestProblemFactsBatch(List.of(7L))).isEmpty();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+        verify(problems, times(2)).selectByIds(List.of(7L));
+        verifyNoMoreInteractions(problems);
+    }
+
+    @Test
+    void sharedDisplayReadsStillDegradeImmediately() {
+        when(problems.selectByIds(List.of(7L))).thenThrow(new RecoverableDataAccessException("connection lost"));
+
+        assertThat(facts.findDisplayFactsBatch(List.of(7L))).isEmpty();
+        verify(problems).selectByIds(List.of(7L));
+        verifyNoMoreInteractions(problems);
     }
 
     @Test

@@ -8,7 +8,9 @@ import com.ulticode.modules.problem.mapper.ProblemMapper;
 import com.ulticode.app.api.service.ProblemFactsPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -56,16 +58,31 @@ public class ProblemFactsAdapter implements ProblemFactsPort, ContestProblemFact
 
     @Override
     public Map<Long, ProblemDisplayFacts> findDisplayFactsBatch(Collection<Long> problemIds) {
-        return findFactsBatch(problemIds,
+        return findFactsBatch(problemIds, problemMapper::selectByIds,
                 problem -> new ProblemDisplayFacts(problem.getId(), problem.getTitle(), problem.getSlug()));
     }
 
     @Override
     public Map<Long, ContestProblemFacts> findContestProblemFactsBatch(Collection<Long> problemIds) {
-        return findFactsBatch(problemIds, ProblemFactsAdapter::contestFacts);
+        return findFactsBatch(problemIds, this::loadContestProblems, ProblemFactsAdapter::contestFacts);
     }
 
-    private <T> Map<Long, T> findFactsBatch(Collection<Long> problemIds, Function<Problem, T> toFacts) {
+    private List<Problem> loadContestProblems(List<Long> ids) {
+        try {
+            return problemMapper.selectByIds(ids);
+        } catch (RecoverableDataAccessException e) {
+            // A transaction-bound session could reuse the broken connection.
+            if (TransactionSynchronizationManager.isActualTransactionActive()
+                    || TransactionSynchronizationManager.isSynchronizationActive()) {
+                throw e;
+            }
+            return problemMapper.selectByIds(ids);
+        }
+    }
+
+    private <T> Map<Long, T> findFactsBatch(Collection<Long> problemIds,
+                                           Function<List<Long>, List<Problem>> load,
+                                           Function<Problem, T> toFacts) {
         Map<Long, T> result = new LinkedHashMap<>();
         if (problemIds == null || problemIds.isEmpty()) {
             return result;
@@ -75,7 +92,7 @@ public class ProblemFactsAdapter implements ProblemFactsPort, ContestProblemFact
             return result;
         }
         try {
-            List<Problem> problems = problemMapper.selectByIds(ids);
+            List<Problem> problems = load.apply(ids);
             for (Problem problem : problems) {
                 if (problem != null) {
                     result.put(problem.getId(), toFacts.apply(problem));

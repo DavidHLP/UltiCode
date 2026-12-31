@@ -372,7 +372,7 @@ The Console service worker excludes `/landing` and `/landing/` from its navigati
 共享 UI 升级范围包括 `apps/console/`、`apps/management/` 及其消费的 `packages/`。独立 `apps/landing/` 保留原有页面布局、字体、配色、插画、动效和响应式设计；页面、样式、双语文案与素材只由 Landing 应用持有，不接入共享设计系统、主题 bootstrap 或外观设置。未经用户明确要求，不得以平台 UI 统一或主题升级为由修改 Landing 设计。生产仍由现有 Console Nginx 在 `/landing/` 提供，应用入口和路由保持独立。
 沿用 Vue 3、TypeScript、Vite、Pinia、Vue Router、Tailwind CSS；通用组件统一使用 shadcn-vue；
 依赖的精确版本由根 `pnpm-lock.yaml` 固定，不另建 v2 应用、第二份 lock 或平行共享层。
-安装使用根目录 `pnpm install --frozen-lockfile`；前端 CI 选择 Node 22.x、固定 pnpm 11.0.0。
+安装使用根目录 `pnpm install --frozen-lockfile`；前端 CI 选择 Node 22.x、固定 pnpm 11.0.0。真实业务验收先恢复 Maven 缓存，再安装前端依赖，避免计算缓存键时遍历 `node_modules`。
 当前锁定依赖在 Node 22 系列要求至少 22.22.2；应用 manifest 的 `>=22.12.0` 下限不能代替依赖引擎要求。Dev Container 使用相同的 Node 22 系列与 pnpm 11.0.0，环境更新方式见前置环境说明。
 
 Management forms use patched Zod 4 through `src/lib/toTypedSchema.ts`, which preserves the

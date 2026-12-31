@@ -28,12 +28,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Default (and only) adapter for {@link ModerationProjection}. Owns every
@@ -53,6 +57,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class DefaultModerationProjection implements ModerationProjection {
+
+    private static final int USER_BATCH_SIZE = 100;
 
     private final ModerationQueueMapper queueMapper;
     private final ReportMapper reportMapper;
@@ -122,10 +128,7 @@ public class DefaultModerationProjection implements ModerationProjection {
 
     @Override
     public List<ReportVO> reportsForEntity(String entityType, String entityId) {
-        List<Report> reports = reportMapper.findByEntity(entityType, entityId);
-        return reports.stream()
-                .map(this::toReportVO)
-                .collect(Collectors.toList());
+        return toReportVOs(reportMapper.findByEntity(entityType, entityId));
     }
 
     @Override
@@ -135,9 +138,7 @@ public class DefaultModerationProjection implements ModerationProjection {
         Page<Report> page = new Page<>(query.getPage(), query.getLimit());
         Page<Report> result = reportMapper.selectPage(page, wrapper);
 
-        List<ReportVO> voList = result.getRecords().stream()
-                .map(this::toReportVO)
-                .collect(Collectors.toList());
+        List<ReportVO> voList = toReportVOs(result.getRecords());
 
         return PageResult.of(voList, result.getTotal(), query.getPage(), query.getLimit());
     }
@@ -148,7 +149,7 @@ public class DefaultModerationProjection implements ModerationProjection {
         if (report == null) {
             throw new BusinessException(ModerationErrorCode.QUEUE_NOT_FOUND, "Report not found: " + id);
         }
-        return toReportVO(report);
+        return toReportVO(report, userReadPort::findById);
     }
 
     // ------------------------------------------------------------------
@@ -162,9 +163,7 @@ public class DefaultModerationProjection implements ModerationProjection {
         Page<Appeal> page = new Page<>(query.getPage(), query.getLimit());
         Page<Appeal> result = appealMapper.selectPage(page, wrapper);
 
-        List<AppealVO> voList = result.getRecords().stream()
-                .map(this::toAppealVO)
-                .collect(Collectors.toList());
+        List<AppealVO> voList = toAppealVOs(result.getRecords());
 
         return PageResult.of(voList, result.getTotal(), query.getPage(), query.getLimit());
     }
@@ -174,10 +173,7 @@ public class DefaultModerationProjection implements ModerationProjection {
         LambdaQueryWrapper<Appeal> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(Appeal::getAppellantId, appellantId);
         wrapper.orderByDesc(Appeal::getCreatedAt);
-        List<Appeal> appeals = appealMapper.selectList(wrapper);
-        return appeals.stream()
-                .map(this::toAppealVO)
-                .collect(Collectors.toList());
+        return toAppealVOs(appealMapper.selectList(wrapper));
     }
 
     @Override
@@ -192,6 +188,16 @@ public class DefaultModerationProjection implements ModerationProjection {
 
     @Override
     public AppealVO toAppealVO(Appeal appeal) {
+        return toAppealVO(appeal, userReadPort::findById);
+    }
+
+    private List<AppealVO> toAppealVOs(List<Appeal> appeals) {
+        var users = batchUsers(appeals.stream().filter(Objects::nonNull)
+                .flatMap(appeal -> Stream.of(appeal.getAppellantId(), appeal.getReviewedById())));
+        return appeals.stream().map(appeal -> toAppealVO(appeal, users)).collect(Collectors.toList());
+    }
+
+    private AppealVO toAppealVO(Appeal appeal, Function<String, ModerationUserInfo> users) {
         if (appeal == null) {
             return null;
         }
@@ -209,14 +215,14 @@ public class DefaultModerationProjection implements ModerationProjection {
         vo.setUpdatedAt(appeal.getUpdatedAt());
 
         if (appeal.getAppellantId() != null) {
-            ModerationUserInfo appellant = userReadPort.findById(appeal.getAppellantId());
+            ModerationUserInfo appellant = users.apply(appeal.getAppellantId());
             if (appellant != null) {
                 vo.setAppellantName(appellant.username());
                 vo.setAppellantUsername(appellant.username());
             }
         }
         if (appeal.getReviewedById() != null) {
-            ModerationUserInfo reviewedBy = userReadPort.findById(appeal.getReviewedById());
+            ModerationUserInfo reviewedBy = users.apply(appeal.getReviewedById());
             if (reviewedBy != null) {
                 vo.setReviewedByName(reviewedBy.username());
             }
@@ -426,7 +432,24 @@ public class DefaultModerationProjection implements ModerationProjection {
         return vo;
     }
 
-    private ReportVO toReportVO(Report report) {
+    // Entity reports and personal appeals are unpaged. Bound both Auth and profile queries.
+    private Function<String, ModerationUserInfo> batchUsers(Stream<String> userIds) {
+        List<String> ids = userIds.filter(Objects::nonNull).map(String::trim)
+                .filter(id -> !id.isBlank()).distinct().toList();
+        Map<String, ModerationUserInfo> users = new HashMap<>();
+        for (int start = 0; start < ids.size(); start += USER_BATCH_SIZE) {
+            int end = Math.min(start + USER_BATCH_SIZE, ids.size());
+            users.putAll(userReadPort.findByIds(ids.subList(start, end)));
+        }
+        return id -> users.get(id.trim());
+    }
+
+    private List<ReportVO> toReportVOs(List<Report> reports) {
+        var users = batchUsers(reports.stream().map(Report::getReporterId));
+        return reports.stream().map(report -> toReportVO(report, users)).collect(Collectors.toList());
+    }
+
+    private ReportVO toReportVO(Report report, Function<String, ModerationUserInfo> users) {
         ReportVO vo = new ReportVO();
         vo.setId(report.getId());
         vo.setReporterId(report.getReporterId());
@@ -441,7 +464,7 @@ public class DefaultModerationProjection implements ModerationProjection {
         vo.setUpdatedAt(report.getUpdatedAt());
 
         if (report.getReporterId() != null) {
-            ModerationUserInfo reporter = userReadPort.findById(report.getReporterId());
+            ModerationUserInfo reporter = users.apply(report.getReporterId());
             if (reporter != null) {
                 vo.setReporterName(reporter.username());
                 vo.setReporterUsername(reporter.username());

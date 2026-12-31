@@ -747,6 +747,8 @@ enabled-owner wiring 或业务 journey。
 
 ### 安全与迁移门禁
 
+CI 的迁移验证使用 MySQL 服务容器内的 TCP 健康检查等待正式实例就绪，随后由 Flyway 通过映射端口连接、重试并执行 migrate 和 validate。
+
 架构门禁同时检查 Owner 单写者、JWT/CSRF、Redis ACL、Nacos identity、Dubbo mTLS、Compose 网络、Judge sandbox、Streams replay、migration preflight、contract compatibility 和文档关键事实。迁移脚本默认 dry-run 或 preflight；任何 backfill、contraction、rollback、credential 或生产动作都必须显式确认并保留可审计输出。
 
 ### 验证结果语义

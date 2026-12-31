@@ -27,6 +27,9 @@ public class RemoteSubmissionReadAdapter implements SubmissionReadPort {
 
     @Override
     public List<SubmissionVO> toVOs(Collection<String> submissionIds) {
+        if (submissionIds == null || submissionIds.isEmpty()) {
+            return List.of();
+        }
         return submissionReadPort.toVOs(submissionIds);
     }
 }

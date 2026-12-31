@@ -643,6 +643,39 @@ def test_retry_cannot_bypass_another_active_turn(tmp_path, active_status):
     store.close()
 
 
+@pytest.mark.parametrize("action", ["cancel", "retry"])
+def test_conversation_page_keeps_one_snapshot_during_run_change(tmp_path, monkeypatch, action):
+    with WorkflowStore(tmp_path / "page.sqlite3") as store:
+        cid, tid = str(uuid.uuid4()), str(uuid.uuid4())
+        store.create_conversation(cid, "owner", str(uuid.uuid4()), "Review", now=1)
+        turn = store.create_conversation_turn(cid, "owner", tid, "client", "Question", now=2)
+        run = turn["run_id"]
+        store.start_conversation_turn(cid, tid, "owner", run, now=3)
+        store.append_conversation_event(cid, tid, "owner", run, "stage_started", {}, now=4)
+        read_rows = store._conversation_turn_rows
+
+        def change_after_read(*args):
+            rows = read_rows(*args)
+            if action == "cancel":
+                store.append_conversation_event(cid, tid, "owner", run, "stage_finished", {}, now=5)
+                store.cancel_conversation_turn(cid, tid, "owner", expected_run_id=run, now=6)
+            else:
+                store.fail_conversation_turn(cid, tid, "owner", run, "failed", now=5)
+                store.retry_conversation_turn(cid, tid, "owner", now=6)
+            return rows
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store, "_conversation_turn_rows", change_after_read)
+            _, [original], _ = store.get_conversation_page(cid, "owner", before=None, limit=1)
+        assert original["status"] == "running"
+        assert [event["kind"] for event in original["stages"]] == ["stage_started"]
+        _, [current], _ = store.get_conversation_page(cid, "owner", before=None, limit=1)
+        if action == "cancel":
+            assert current["status"] == "cancelled" and len(current["stages"]) == 2
+        else:
+            assert current["run_id"] != run and current["stages"] == []
+
+
 def test_dead_conversation_run_can_be_recovered_and_retried(tmp_path):
     store = WorkflowStore(tmp_path / "conversation-recovery.sqlite3")
     conversation_id = str(uuid.uuid4())

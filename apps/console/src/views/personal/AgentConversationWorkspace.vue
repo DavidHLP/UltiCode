@@ -121,7 +121,7 @@ import {
 import AgentMessageActions from "./components/AgentMessageActions.vue";
 import AgentCitationPreview from "./components/AgentCitationPreview.vue";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const workspace = useAgentConversations();
@@ -691,6 +691,16 @@ function formatDate(value: string | number) {
             <HoverCard
               v-for="item in filteredConversations"
               :key="item.conversationId"
+              v-memo="[
+                item,
+                item.title,
+                item.lastQuestion,
+                item.updatedAt,
+                item.turnCount,
+                workspace.conversation.value?.conversationId === item.conversationId,
+                workspace.busy.value || submitting,
+                locale,
+              ]"
               :open-delay="300"
               :close-delay="100"
               ><HoverCardTrigger as-child

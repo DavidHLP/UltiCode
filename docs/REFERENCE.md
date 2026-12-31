@@ -17,6 +17,8 @@
 
 `POST /learning-plans` 为当前已认证、有效且未封禁的用户保存已确认的学习计划。请求必须携带规范 UUID 格式的 `Idempotency-Key`，且来源提交必须属于当前用户。相同 key 和请求内容重试时返回原记录；同一 key 携带不同内容时返回 HTTP 409（业务码 `40900`）。`GET /learning-plans/{id}` 和 `GET /learning-plans/by-key/{key}` 仅返回当前用户拥有的记录。
 
+`GET /contest/rankings/global` 的 `country` 为空或全空白时返回全球榜。按国家筛选时，`total` 只统计该国用户，`rank` 仍为全球名次，同名次按排名记录 ID 升序排列。`page` 从 1 开始，`limit` 默认 50、上限 100，超过末页时保留分页信息并返回空列表。
+
 App 受保护路由对未认证请求返回 HTTP 401；已认证但缺少所需角色时返回 HTTP 403。显式公开路由继续允许匿名访问。
 
 ### Agent workflow API

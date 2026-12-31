@@ -30,11 +30,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,7 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -199,17 +199,31 @@ class DefaultProblemListProjectionTest {
             ProblemList featured = listEntity("list-f", "Featured");
             featured.setIsFeatured(true);
             ProblemList publicList = listEntity("list-p", "Public");
+            publicList.setAuthorId("unknown");
             when(problemListMapper.findFeatured()).thenReturn(List.of(featured));
-            when(problemListMapper.findAllPublic()).thenReturn(List.of(publicList));
-            // toSummaryVO enrichment collaborators
-            when(problemListProblemMapper.countByListId(anyString())).thenReturn(0L);
+            when(problemListMapper.findAllPublic()).thenReturn(List.of(publicList, featured));
+            when(problemListProblemMapper.countByListIds(anyList()))
+                    .thenReturn(List.of(Map.of("list_id", "LIST-F", "cnt", 7L)));
+            when(userReadPort.findByIds(any())).thenReturn(List.of(
+                    new NotificationUserInfo(OWNER_ID, "alice", null, "Alice")));
 
             UserProblemListsVO result = projection.findAll("en");
 
-            assertThat(result.getFeaturedLists()).hasSize(1);
-            assertThat(result.getFeaturedLists().get(0).getId()).isEqualTo("list-f");
-            assertThat(result.getOwnLists()).hasSize(1);
-            assertThat(result.getOwnLists().get(0).getId()).isEqualTo("list-p");
+            assertThat(result.getFeaturedLists()).extracting(ProblemListSummaryVO::getId)
+                    .containsExactly("list-f");
+            assertThat(result.getOwnLists()).extracting(ProblemListSummaryVO::getId)
+                    .containsExactly("list-p", "list-f");
+            assertThat(result.getOwnLists()).extracting(ProblemListSummaryVO::getProblemCount)
+                    .containsExactly(0, 7);
+            assertThat(result.getOwnLists()).extracting(ProblemListSummaryVO::getAuthorUsername)
+                    .containsExactly(null, "alice");
+            assertThat(result.getFeaturedLists().get(0).getAuthorName()).isEqualTo("Alice");
+            assertThat(result.getOwnLists()).allSatisfy(vo -> assertThat(vo.getIsSaved()).isNull());
+            assertThat(result.getFeaturedLists().get(0).getIsSaved()).isNull();
+            verify(userReadPort).findByIds(any());
+            verify(userReadPort, never()).findById(any());
+            verify(problemListProblemMapper).countByListIds(anyList());
+            verify(problemListProblemMapper, never()).countByListId(any());
             // Unauthenticated view contract: no saved lists, no categories.
             assertThat(result.getSavedLists()).isEmpty();
             assertThat(result.getCategories()).isEmpty();
@@ -226,41 +240,105 @@ class DefaultProblemListProjectionTest {
         @DisplayName("happy path: own + saved + featured + categories all populated")
         void getUserProblemLists_populatesAllFourSections() {
             ProblemList own = listEntity("list-own", "My List");
-            own.setAuthorId(OWNER_ID);
+            own.setIsPublic(false);
             ProblemList featured = listEntity("list-feat", "Featured");
             featured.setIsFeatured(true);
-            ProblemList saved = listEntity("list-saved", "Saved By Me");
-            saved.setIsPublic(true);
+            featured.setAuthorId("other");
+            ProblemList hidden = listEntity("hidden", "Private");
+            hidden.setIsPublic(false);
+            hidden.setAuthorId("other");
 
             when(problemListMapper.findByAuthorId(OWNER_ID)).thenReturn(List.of(own));
             when(problemListMapper.findFeatured()).thenReturn(List.of(featured));
-            ProblemListBookmark bookmark = new ProblemListBookmark();
-            bookmark.setListId("list-saved");
-            bookmark.setUserId(OWNER_ID);
-            when(problemListBookmarkMapper.findByUserId(OWNER_ID)).thenReturn(List.of(bookmark));
-            when(problemListMapper.findById("list-saved")).thenReturn(Optional.of(saved));
+            when(problemListBookmarkMapper.findByUserId(OWNER_ID)).thenReturn(List.of(
+                    bookmark("LIST-FEAT"), bookmark("deleted"), bookmark("hidden"), bookmark("list-own")));
+            when(problemListMapper.selectByIds(any())).thenReturn(List.of(own, hidden, featured));
             ProblemListCategory cat = new ProblemListCategory();
             cat.setId("cat-1");
             cat.setUserId(OWNER_ID);
             cat.setName("Favorites");
-            when(problemListCategoryMapper.findByUserId(OWNER_ID)).thenReturn(List.of(cat));
-            // Conversion-helper enrichment collaborators
-            when(problemListProblemMapper.countByListId(anyString())).thenReturn(0L);
-            when(problemListBookmarkMapper.findByCategoryId("cat-1")).thenReturn(Collections.emptyList());
-            when(problemListBookmarkMapper.existsByUserIdAndListId(eq(OWNER_ID), anyString())).thenReturn(false);
+            ProblemListCategory empty = new ProblemListCategory();
+            empty.setId("empty");
+            when(problemListCategoryMapper.findByUserId(OWNER_ID)).thenReturn(List.of(empty, cat));
+            when(problemListBookmarkMapper.selectMaps(any()))
+                    .thenReturn(List.of(Map.of("category_id", "CAT-1", "cnt", 4L)));
 
             UserProblemListsVO result = projection.getUserProblemLists(OWNER_ID);
 
-            assertThat(result.getOwnLists()).hasSize(1);
-            assertThat(result.getOwnLists().get(0).getId()).isEqualTo("list-own");
-            assertThat(result.getSavedLists()).hasSize(1);
-            assertThat(result.getSavedLists().get(0).getId()).isEqualTo("list-saved");
-            // Bookmark sets isSaved=true on the saved path explicitly.
-            assertThat(result.getSavedLists().get(0).getIsSaved()).isTrue();
-            assertThat(result.getFeaturedLists()).hasSize(1);
-            assertThat(result.getFeaturedLists().get(0).getId()).isEqualTo("list-feat");
-            assertThat(result.getCategories()).hasSize(1);
-            assertThat(result.getCategories().get(0).getId()).isEqualTo("cat-1");
+            assertThat(result.getOwnLists()).extracting(ProblemListSummaryVO::getId)
+                    .containsExactly("list-own");
+            assertThat(result.getOwnLists().get(0).getIsSaved()).isTrue();
+            assertThat(result.getSavedLists()).extracting(ProblemListSummaryVO::getId)
+                    .containsExactly("list-feat", "list-own");
+            assertThat(result.getSavedLists()).allSatisfy(vo -> assertThat(vo.getIsSaved()).isTrue());
+            assertThat(result.getFeaturedLists().get(0).getIsSaved()).isTrue();
+            assertThat(result.getCategories()).extracting(CategorySummaryVO::getId)
+                    .containsExactly("empty", "cat-1");
+            assertThat(result.getCategories()).extracting(CategorySummaryVO::getListCount).containsExactly(0, 4);
+            verify(problemListMapper).selectByIds(any());
+            verify(problemListMapper, never()).findById(any());
+            verify(problemListBookmarkMapper, never()).existsByUserIdAndListId(any(), any());
+            verify(problemListBookmarkMapper, never()).findByCategoryId(any());
+            verify(problemListProblemMapper).countByListIds(List.of("list-own", "list-feat"));
+            verify(userReadPort).findByIds(List.of(OWNER_ID, "other"));
+        }
+
+        @Test
+        void emptyOverviewSkipsBatchQueries() {
+            UserProblemListsVO result = projection.getUserProblemLists(OWNER_ID);
+
+            assertThat(result.getOwnLists()).isEmpty();
+            assertThat(result.getSavedLists()).isEmpty();
+            assertThat(result.getFeaturedLists()).isEmpty();
+            assertThat(result.getCategories()).isEmpty();
+            verify(problemListMapper, never()).selectByIds(any());
+            verify(problemListBookmarkMapper, never()).selectMaps(any());
+            verify(problemListProblemMapper, never()).countByListIds(any());
+            verify(userReadPort, never()).findByIds(any());
+        }
+
+        @Test
+        void missingCategoryTableDoesNotHideUnsavedLists() {
+            when(problemListMapper.findByAuthorId(OWNER_ID)).thenReturn(List.of(listEntity("a", "A")));
+            when(problemListCategoryMapper.findByUserId(OWNER_ID)).thenThrow(new IllegalStateException());
+
+            UserProblemListsVO result = projection.getUserProblemLists(OWNER_ID);
+
+            assertThat(result.getCategories()).isEmpty();
+            assertThat(result.getOwnLists().get(0).getIsSaved()).isFalse();
+            verify(problemListMapper, never()).selectByIds(any());
+        }
+
+        @Test
+        void batchesLargeBookmarksCountsAndDistinctAuthors() {
+            List<ProblemListBookmark> bookmarks = IntStream.range(0, 501)
+                    .mapToObj(i -> bookmark("list-" + i)).toList();
+            when(problemListBookmarkMapper.findByUserId(OWNER_ID)).thenReturn(bookmarks);
+            when(problemListMapper.selectByIds(any())).thenAnswer(invocation -> {
+                List<String> ids = invocation.getArgument(0);
+                assertThat(ids).hasSizeBetween(1, 500);
+                return ids.stream().map(id -> {
+                    ProblemList list = listEntity(id, id);
+                    list.setAuthorId("author-" + id);
+                    return list;
+                }).toList();
+            });
+
+            UserProblemListsVO result = projection.getUserProblemLists(OWNER_ID);
+
+            assertThat(result.getSavedLists()).hasSize(501);
+            assertThat(result.getSavedLists().get(500).getId()).isEqualTo("list-500");
+            verify(problemListMapper, times(2)).selectByIds(any());
+            verify(problemListProblemMapper, times(2)).countByListIds(anyList());
+            verify(userReadPort, times(2)).findByIds(any());
+        }
+
+        private ProblemListBookmark bookmark(String id) {
+            ProblemListBookmark bookmark = new ProblemListBookmark();
+            bookmark.setListId(id);
+            bookmark.setUserId(OWNER_ID);
+            bookmark.setCategoryId("cat-1");
+            return bookmark;
         }
     }
 

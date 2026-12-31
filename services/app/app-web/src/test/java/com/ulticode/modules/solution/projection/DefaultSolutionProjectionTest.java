@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -37,6 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -150,6 +153,7 @@ class DefaultSolutionProjectionTest {
         when(solutionMapper.selectById(SOLUTION_ID)).thenReturn(null);
 
         assertThrows(BusinessException.class, () -> projection.getComments(SOLUTION_ID));
+        verifyNoInteractions(solutionCommentMapper, userReadPort);
     }
 
     @Test
@@ -174,6 +178,58 @@ class DefaultSolutionProjectionTest {
         assertEquals(2, vos.size());
         assertEquals("c1", vos.get(0).getId());
         assertEquals("c2", vos.get(1).getId());
+        verifyNoInteractions(userReadPort);
+    }
+
+    @Test
+    void getComments_batchesDistinctAuthorsWithoutDroppingUnresolvedComments() {
+        when(solutionMapper.selectById(SOLUTION_ID)).thenReturn(new Solution());
+        when(solutionCommentMapper.selectList(any())).thenReturn(List.of(
+                comment(USER_ID), comment(null), comment(" "), comment("missing"),
+                comment(USER_ID), comment(" " + USER_ID)));
+        List<String> ids = List.of(USER_ID, "missing");
+        when(userReadPort.findAllById(ids)).thenReturn(Map.of(USER_ID, user(USER_ID, "alice", "Alice")));
+
+        var comments = projection.getComments(SOLUTION_ID);
+
+        verify(userReadPort).findAllById(ids);
+        verifyNoMoreInteractions(userReadPort);
+        assertEquals(6, comments.size());
+        assertEquals("alice", comments.get(0).getAuthorUsername());
+        assertNull(comments.get(1).getAuthorId());
+        assertEquals(" ", comments.get(2).getAuthorId());
+        assertEquals("missing", comments.get(3).getAuthorId());
+        comments.subList(1, 4).forEach(vo -> {
+            assertNull(vo.getAuthorUsername());
+            assertNull(vo.getAuthorAvatar());
+        });
+        assertEquals("avatar-" + USER_ID + ".png", comments.get(4).getAuthorAvatar());
+        assertEquals(" " + USER_ID, comments.get(5).getAuthorId());
+        assertEquals("alice", comments.get(5).getAuthorUsername());
+    }
+
+    @Test
+    void getComments_boundsBatchesAndPropagatesLaterFailures() {
+        var ids = IntStream.rangeClosed(1, 101).mapToObj(i -> "u" + i).toList();
+        when(solutionMapper.selectById(SOLUTION_ID)).thenReturn(new Solution());
+        when(solutionCommentMapper.selectList(any())).thenReturn(ids.stream().map(this::comment).toList());
+        when(userReadPort.findAllById(ids.subList(0, 100)))
+                .thenReturn(Map.of("u1", user("u1", "alice", "Alice")));
+        when(userReadPort.findAllById(List.of("u101")))
+                .thenThrow(new IllegalStateException("unavailable"))
+                .thenReturn(Map.of("u101", user("u101", "bob", "Bob")));
+
+        assertThrows(IllegalStateException.class, () -> projection.getComments(SOLUTION_ID));
+        var comments = projection.getComments(SOLUTION_ID);
+
+        assertEquals("alice", comments.get(0).getAuthorUsername());
+        assertEquals("bob", comments.get(100).getAuthorUsername());
+    }
+
+    private SolutionComment comment(String userId) {
+        SolutionComment comment = new SolutionComment();
+        comment.setUserId(userId);
+        return comment;
     }
 
     @Test

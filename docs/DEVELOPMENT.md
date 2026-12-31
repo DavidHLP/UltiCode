@@ -152,8 +152,8 @@ Admin description readback 映射 nested detail，不能把读取已存在题目
 
 `Real acceptance` 是 `ci-ok` 的必需选择门禁：runtime/frontend/安装工具变化与所有
 release-selected/full runs 都必须成功，不能把 skipped/cancelled 当成通过。文档元数据
-变化不会误触发镜像发布。工作流先运行现有 MySQL fresh/upgrade/FK、backfill、backup
-和权限隔离 drill，然后在独立 runner 顺序运行 `scripts/ci/business-acceptance.sh`。
+变化不会误触发镜像发布。两个独立 runner 并行执行 MySQL fresh/upgrade/FK、backfill、backup
+及权限隔离演练和 `scripts/ci/business-acceptance.sh`。两项都必须通过。
 
 业务入口只接受没有 `.env`、默认端口空闲、本机 Unix Docker endpoint 的新 checkout，
 并要求 `ACCEPTANCE_DISPOSABLE=true`。它创建唯一 Compose project 和独立 PM2 home，

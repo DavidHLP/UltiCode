@@ -44,6 +44,14 @@ class WorkflowPolicyContract(unittest.TestCase):
         (self.root / ".github/workflows" / filename).write_text(json.dumps(data))
         return policy.check_repository(self.root)
 
+    def test_real_acceptance_requires_both_isolated_jobs_in_parallel(self):
+        workflow = policy.yaml.load((ROOT / ".github/workflows/_acceptance.yml").read_text(), Loader=policy.WorkflowLoader)
+        for name in ("migration-safety", "business"):
+            with self.subTest(job=name):
+                job = workflow["jobs"][name]
+                self.assertNotIn("needs", job)
+                self.assertNotIn("if", job)
+
     def test_real_acceptance_cannot_be_removed_from_required_summary(self):
         import shutil
         shutil.copytree(ROOT / '.github', self.root / '.github', dirs_exist_ok=True)

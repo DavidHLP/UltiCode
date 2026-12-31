@@ -1,6 +1,7 @@
 import { flushPromises, shallowMount } from "@vue/test-utils";
+import { renderMarkdown } from "@ulticode/markdown-utils";
 import { createI18n } from "vue-i18n";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ForumEditorView from "./ForumEditorView.vue";
 import zhForum from "@/i18n/locales/zh-CN/forum";
 import enForum from "@/i18n/locales/en-US/forum";
@@ -20,9 +21,11 @@ vi.mock("vue-router", () => ({
 vi.mock("@/stores/auth", () => ({
   useAuthStore: () => ({ isAuthenticated: true }),
 }));
-vi.mock("@/components/markdown", () => ({
+vi.mock("@ulticode/markdown-utils", { spy: true });
+vi.mock("@/components/markdown", async () => ({
   MarkdownEdit: { name: "MarkdownEdit", template: "<div />" },
-  MarkdownView: { name: "MarkdownView", template: "<div />" },
+  MarkdownView: (await import("@/components/markdown/MarkdownView.vue"))
+    .default,
 }));
 vi.mock("@/api/forum", () => ({
   fetchForumCommunities: vi.fn(),
@@ -32,7 +35,13 @@ vi.mock("@/api/forum", () => ({
   updateForumPost: vi.fn(),
 }));
 
+let viewport: EventTarget & { matches: boolean };
 beforeEach(() => {
+  viewport = Object.assign(new EventTarget(), { matches: true });
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => viewport),
+  );
   params.postId = "post-1";
   vi.clearAllMocks();
   vi.mocked(fetchForumCommunities).mockResolvedValue([]);
@@ -60,6 +69,16 @@ beforeEach(() => {
   );
 });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+async function setDesktop(matches: boolean) {
+  viewport.matches = matches;
+  viewport.dispatchEvent(Object.assign(new Event("change"), { matches }));
+  await flushPromises();
+}
+
 function editorI18n() {
   return createI18n({
     legacy: false,
@@ -84,16 +103,45 @@ function mountEditor(i18n = editorI18n()) {
           props: ["modelValue", "defaultValue"],
           template: `<textarea :value="modelValue || defaultValue" @input="$emit('update:modelValue', $event.target.value)" />`,
         },
-        MarkdownView: {
-          props: ["content"],
-          template: "<article>{{ content }}</article>",
-        },
+        MarkdownView: false,
       },
     },
   });
 }
 
 describe("forum editor", () => {
+  it("only previews the latest sanitized draft while the desktop column is visible", async () => {
+    viewport.matches = false;
+    const view = mountEditor();
+    try {
+      await flushPromises();
+      const editor = view.get("textarea");
+      expect(view.find(".markdown-view").exists()).toBe(false);
+      expect(window.matchMedia).toHaveBeenCalledWith("(min-width: 64rem)");
+      const draft =
+        '**Draft** <img src=x onerror="alert(1)"> [bad](javascript:alert(1))';
+      await editor.setValue(draft);
+      expect(view.text()).toContain(`${draft.length} / 2000`);
+      expect(renderMarkdown).not.toHaveBeenCalled();
+
+      await setDesktop(true);
+      const preview = view.get(".markdown-view");
+      expect(preview.get("strong").text()).toBe("Draft");
+      expect(preview.find("img, a").exists()).toBe(false);
+
+      await setDesktop(false);
+      expect(view.find(".markdown-view").exists()).toBe(false);
+      expect(editor.element.value).toBe(draft);
+      vi.mocked(renderMarkdown).mockClear();
+      await editor.setValue("**Revised**");
+      expect(renderMarkdown).not.toHaveBeenCalled();
+      await setDesktop(true);
+      expect(view.get(".markdown-view strong").text()).toBe("Revised");
+    } finally {
+      view.unmount();
+    }
+  });
+
   it("translates the untouched template and keeps the author's draft across language changes", async () => {
     delete params.postId;
     const i18n = editorI18n();
@@ -105,13 +153,13 @@ describe("forum editor", () => {
       i18n.global.locale.value = "zh-CN";
       await flushPromises();
       expect(editor.element.value).toContain("## 背景");
-      expect(view.get("article").text()).toBe(editor.element.value.trim());
+      expect(view.get(".markdown-view h2").text()).toBe("背景");
       await editor.setValue("我的草稿");
       i18n.global.locale.value = "en-US";
       await flushPromises();
       expect(editor.element.value).toBe("我的草稿");
       await editor.setValue("");
-      expect(view.get("article").text()).toBe("");
+      expect(view.get(".markdown-view").text()).toBe("");
     } finally {
       view.unmount();
     }
@@ -127,7 +175,7 @@ describe("forum editor", () => {
       expect(view.get("textarea").element.value).toBe(body);
       const edited = body.replace("42", "43");
       await view.get("textarea").setValue(edited);
-      expect(view.get("article").text()).toBe(edited);
+      expect(view.get(".markdown-view code").text()).toBe("return 43");
       await view
         .findAll("button")
         .find((button) => button.text() === enForum.post.updateButton)!
@@ -164,7 +212,7 @@ describe("forum editor", () => {
       await flushPromises();
       expect(view.get('[role="alert"]').text()).toContain("正文");
       expect(editor.element.value).toBe(limit + "b");
-      expect(view.get("article").text()).toBe(limit + "b");
+      expect(view.get(".markdown-view").text()).toBe(limit + "b");
 
       await editor.setValue(" " + limit + " ");
       expect(save.element.disabled).toBe(false);
@@ -185,6 +233,7 @@ describe("forum editor", () => {
   });
 
   it("publishes after removing incidental whitespace but never drops code indentation", async () => {
+    viewport.matches = false;
     delete params.postId;
     const post = await fetchForumPost("post-1");
     vi.mocked(fetchForumCommunities).mockResolvedValue([post.community!]);

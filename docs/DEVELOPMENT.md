@@ -653,6 +653,8 @@ owner/module 的 declarative source contract registry 由 scripts/test/owner-arc
 
 `ci-ok` 是稳定的 required check。`scripts/ci/check-results.py` 对照选择结果校验 job 状态：选中的门禁必须成功，失败、取消、缺失或意外跳过均不能放行；未选中的领域门禁才允许跳过。镜像发布是同一 CI DAG 中 `ci-ok` 的下游，仅对 `main` push 的发布相关变更执行，不以其他提交或其他运行的成功记录代替当前提交验证。
 
+后端构建与默认、功能全开、功能全关三组测试并行运行。每个测试任务独立执行 Maven verify，构建和全部测试都必须通过。
+
 前端门禁包含生产构建；Python Agent 使用自身 `uv.lock` 执行测试，不把独立 Python 服务并入 Maven reactor 或九服务生产发布矩阵。CI 与镜像构建都使用固定包管理器版本和 frozen lockfile。仓库已停用 Dependabot 版本更新。依赖、GitHub Actions 和基础镜像升级由维护者手动提交 PR，仍需通过相同的 CI 检查。
 
 工作流治理与应用测试分离。`scripts/ci/check-workflows.py` 校验默认只读权限、明确的发布写权限、完整 Action SHA、checkout 凭据清理、有界超时及 shell 输入边界；`actionlint` 校验 Actions 语法与表达式。Composite action 同样纳入策略检查，不能成为绕过固定版本或凭据规则的入口。CI 必须安装 `scripts/ci/requirements.txt` 声明的解析器后执行策略检查；本地可在独立 Python 环境运行：

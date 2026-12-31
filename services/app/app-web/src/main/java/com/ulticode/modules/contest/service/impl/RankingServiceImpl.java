@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -112,12 +113,8 @@ public class RankingServiceImpl implements RankingService {
         currentLimit = Math.min(currentLimit, MAX_LIVE_LIMIT);
 
         List<ContestParticipantMapper.ContestParticipantWithUser> ranked = rankAll(contestId);
-        Map<String, SubmissionUserReadPort.UserSummary> userSummaries = findUserSummaries(ranked);
         int count = Math.min(currentLimit, ranked.size());
-        return IntStream.range(0, count)
-                .mapToObj(index -> toLiveRankingEntryVO(
-                        ranked.get(index), index + 1, userSummaries.get(ranked.get(index).userId())))
-                .collect(Collectors.toList());
+        return liveEntries(ranked, 0, count);
     }
 
     /**
@@ -135,16 +132,23 @@ public class RankingServiceImpl implements RankingService {
         int currentLimit = pageRequest.pageSize();
 
         List<ContestParticipantMapper.ContestParticipantWithUser> ranked = rankAll(contestId);
-        Map<String, SubmissionUserReadPort.UserSummary> userSummaries = findUserSummaries(ranked);
         long total = ranked.size();
         long offset = pageRequest.offset();
         int from = (int) Math.min(offset, ranked.size());
         int to = (int) Math.min(offset + currentLimit, ranked.size());
-        List<LiveRankingEntryVO> items = IntStream.range(from, to)
-                .mapToObj(index -> toLiveRankingEntryVO(
-                        ranked.get(index), index + 1, userSummaries.get(ranked.get(index).userId())))
+        return PageResult.of(liveEntries(ranked, from, to), total, currentPage, currentLimit);
+    }
+
+    private List<LiveRankingEntryVO> liveEntries(
+            List<ContestParticipantMapper.ContestParticipantWithUser> ranked, int from, int to) {
+        var summaries = findUserSummaries(ranked.subList(from, to));
+        return IntStream.range(from, to)
+                .mapToObj(index -> {
+                    var participant = ranked.get(index);
+                    var summary = participant.userId() == null ? null : summaries.get(participant.userId());
+                    return toLiveRankingEntryVO(participant, index + 1, summary);
+                })
                 .collect(Collectors.toList());
-        return PageResult.of(items, total, currentPage, currentLimit);
     }
 
     /**
@@ -225,6 +229,9 @@ public class RankingServiceImpl implements RankingService {
                 .filter(userId -> userId != null && !userId.isBlank())
                 .distinct()
                 .toList();
+        if (userIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
         Map<String, SubmissionUserReadPort.UserSummary> summaries = submissionUserReadPort.findAllById(userIds);
         return summaries == null ? Map.of() : summaries;
     }

@@ -456,13 +456,14 @@ class WorkflowStore:
     def list_conversations(self, owner_id: str, *, offset: int, limit: int) -> list[dict[str, object]]:
         with self._connect() as db:
             rows = db.execute(
-                """SELECT c.*, COUNT(t.turn_id) AS turn_count,
+                """SELECT c.*,
+                          (SELECT COUNT(turn_id) FROM conversation_turns
+                           WHERE conversation_id=c.conversation_id) AS turn_count,
                           (SELECT question FROM conversation_turns
                            WHERE conversation_id=c.conversation_id ORDER BY turn_index DESC LIMIT 1) AS last_question
-                   FROM conversations c LEFT JOIN conversation_turns t
-                     ON t.conversation_id=c.conversation_id
-                   WHERE c.owner_id=? GROUP BY c.conversation_id
-                   ORDER BY c.updated_at DESC,c.conversation_id DESC LIMIT ? OFFSET ?""",
+                   FROM (SELECT * FROM conversations WHERE owner_id=?
+                         ORDER BY updated_at DESC,conversation_id DESC LIMIT ? OFFSET ?) c
+                   ORDER BY c.updated_at DESC,c.conversation_id DESC""",
                 (owner_id, limit, offset),
             ).fetchall()
         return [dict(row) for row in rows]

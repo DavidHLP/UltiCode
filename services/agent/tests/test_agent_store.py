@@ -531,6 +531,28 @@ def test_conversation_turns_are_owner_scoped_ordered_and_deleted_without_touchin
     store.close()
 
 
+def test_list_conversations_pages_owner_summaries_across_timestamp_ties(tmp_path):
+    with WorkflowStore(tmp_path / "state.sqlite3") as store:
+        for conversation_id, now in (("b", 2.0), ("c", 2.0), ("z", 1.0)):
+            store.create_conversation(conversation_id, "owner", "source", "Title", now=now)
+        store.create_conversation("d", "other", "source", "Private", now=3.0)
+        with store._connect() as db:
+            db.executemany(
+                """INSERT INTO conversation_turns
+                   (turn_id,conversation_id,owner_id,turn_index,client_turn_id,
+                    run_id,status,question,created_at,updated_at)
+                   VALUES (?,'b','owner',?,?,'run','completed',?,1,1)""",
+                [(None, 2, "second", "Latest"), ("turn", 1, "first", "Earlier")],
+            )
+
+        page = store.list_conversations("owner", offset=0, limit=2)
+        assert [(r["conversation_id"], r["turn_count"], r["last_question"]) for r in page] == [
+            ("c", 0, None), ("b", 1, "Latest"),
+        ]
+        assert store.list_conversations("owner", offset=2, limit=2) == [store.get_conversation("z", "owner")]
+        assert store.list_conversations("owner", offset=3, limit=2) == []
+
+
 def test_cancelled_turn_lock_blocks_new_turn_across_store_instances(tmp_path):
     first_store = WorkflowStore(tmp_path / "conversation-lock.sqlite3")
     second_store = WorkflowStore(tmp_path / "conversation-lock.sqlite3")

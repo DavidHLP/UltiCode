@@ -137,7 +137,11 @@ public class DefaultProblemListProjection implements ProblemListProjection {
                     .forEach(row -> counts.put((String) row.get("list_id"), ((Number) row.get("cnt")).intValue()));
         }
         Map<String, NotificationUserInfo> authors = new HashMap<>();
-        for (List<String> batch : CollectionUtils.split(authorIds, OVERVIEW_BATCH_SIZE)) {
+        // Minimize the largest author batch without adding Auth calls or retries.
+        int authorCount = authorIds.size();
+        int batches = (authorCount + OVERVIEW_BATCH_SIZE - 1) / OVERVIEW_BATCH_SIZE;
+        int batchSize = batches > 1 ? (authorCount + batches - 1) / batches : OVERVIEW_BATCH_SIZE;
+        for (List<String> batch : CollectionUtils.split(authorIds, batchSize)) {
             userReadPort.findByIds(batch).forEach(author -> authors.put(author.id(), author));
         }
 

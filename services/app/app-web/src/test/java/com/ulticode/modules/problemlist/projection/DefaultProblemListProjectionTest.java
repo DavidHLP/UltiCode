@@ -310,7 +310,7 @@ class DefaultProblemListProjectionTest {
         }
 
         @Test
-        void batchesLargeBookmarksCountsAndDistinctAuthors() {
+        void balancesAuthorBatchesToLimitTheImpactOfOneFailedLookup() {
             List<ProblemListBookmark> bookmarks = IntStream.range(0, 501)
                     .mapToObj(i -> bookmark("list-" + i)).toList();
             when(problemListBookmarkMapper.findByUserId(OWNER_ID)).thenReturn(bookmarks);
@@ -324,9 +324,16 @@ class DefaultProblemListProjectionTest {
                 }).toList();
             });
 
+            when(userReadPort.findByIds(any())).thenReturn(List.of()).thenAnswer(invocation -> {
+                List<String> ids = invocation.getArgument(0);
+                return ids.stream().map(id -> new NotificationUserInfo(id, id, null, null)).toList();
+            });
+
             UserProblemListsVO result = projection.getUserProblemLists(OWNER_ID);
 
             assertThat(result.getSavedLists()).hasSize(501);
+            assertThat(result.getSavedLists()).filteredOn(vo -> vo.getAuthorUsername() == null).hasSize(251);
+            assertThat(result.getSavedLists().get(251).getAuthorUsername()).isEqualTo("author-list-251");
             assertThat(result.getSavedLists().get(500).getId()).isEqualTo("list-500");
             verify(problemListMapper, times(2)).selectByIds(any());
             verify(problemListProblemMapper, times(2)).countByListIds(anyList());

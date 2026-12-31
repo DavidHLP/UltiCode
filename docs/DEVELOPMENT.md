@@ -152,8 +152,9 @@ Admin description readback 映射 nested detail，不能把读取已存在题目
 
 `Real acceptance` 是 `ci-ok` 的必需选择门禁：runtime/frontend/安装工具变化与所有
 release-selected/full runs 都必须成功，不能把 skipped/cancelled 当成通过。文档元数据
-变化不会误触发镜像发布。工作流先运行现有 MySQL fresh/upgrade/FK、backfill、backup
-和权限隔离 drill，然后在独立 runner 顺序运行 `scripts/ci/business-acceptance.sh`。
+变化不会误触发镜像发布。MySQL fresh/upgrade/FK、backfill、backup 和权限隔离演练与
+`scripts/ci/business-acceptance.sh` 分别使用独立的 runner 和临时数据库。两项都必须通过，
+业务验收自行执行迁移，不读取演练产物。
 
 业务入口只接受没有 `.env`、默认端口空闲、本机 Unix Docker endpoint 的新 checkout，
 并要求 `ACCEPTANCE_DISPOSABLE=true`。它创建唯一 Compose project 和独立 PM2 home，
@@ -653,7 +654,7 @@ owner/module 的 declarative source contract registry 由 scripts/test/owner-arc
 
 `ci-ok` 是稳定的 required check。`scripts/ci/check-results.py` 对照选择结果校验 job 状态：选中的门禁必须成功，失败、取消、缺失或意外跳过均不能放行；未选中的领域门禁才允许跳过。镜像发布是同一 CI DAG 中 `ci-ok` 的下游，仅对 `main` push 的发布相关变更执行，不以其他提交或其他运行的成功记录代替当前提交验证。
 
-后端构建与默认、功能全开、功能全关三组测试并行运行。每个测试任务独立执行 Maven verify，构建和全部测试都必须通过。
+后端构建与默认、功能全开、功能全关三组测试各自检出源码。每组测试独立运行 Maven verify，构建和全部测试都必须通过。迁移验证由服务容器检查 MySQL 就绪状态，Flyway 通过映射端口连接并执行 migrate 和 validate。业务验收使用同一提交的 Maven 配置和前端锁文件，缓存命中不能替代依赖安装或验证。
 
 前端门禁包含生产构建；Python Agent 使用自身 `uv.lock` 执行测试，不把独立 Python 服务并入 Maven reactor 或九服务生产发布矩阵。CI 与镜像构建都使用固定包管理器版本和 frozen lockfile。仓库已停用 Dependabot 版本更新。依赖、GitHub Actions 和基础镜像升级由维护者手动提交 PR，仍需通过相同的 CI 检查。
 

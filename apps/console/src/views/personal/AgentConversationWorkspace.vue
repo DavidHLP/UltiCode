@@ -11,7 +11,6 @@ import {
 } from "@ulticode/design-system/ui/resizable";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { renderMarkdown } from "@ulticode/markdown-utils";
 import { getStatusLabelI18nKey } from "@ulticode/submission-status";
 import { fetchSubmission, fetchUserSubmissions } from "@/api/submission";
 import type { SubmissionRecord } from "@/types/submission";
@@ -118,6 +117,7 @@ import {
   ItemDescription,
   ItemActions,
 } from "@ulticode/design-system/ui/item";
+import AgentAnswer from "./components/AgentAnswer.vue";
 import AgentMessageActions from "./components/AgentMessageActions.vue";
 import AgentCitationPreview from "./components/AgentCitationPreview.vue";
 
@@ -1235,11 +1235,7 @@ function formatDate(value: string | number) {
                   </Message>
                   <Message>
                     <MessageContent class="gap-3 leading-7">
-                      <div
-                        v-if="turn.answer"
-                        class="typeset typeset-docs max-w-none break-words text-foreground"
-                        v-html="renderMarkdown(turn.answer)"
-                      />
+                      <AgentAnswer v-if="turn.answer" :answer="turn.answer" />
                       <TraceLine
                         v-else-if="turn.status === 'running'"
                         status="running"

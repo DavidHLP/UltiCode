@@ -152,8 +152,9 @@ Admin description readback 映射 nested detail，不能把读取已存在题目
 
 `Real acceptance` 是 `ci-ok` 的必需选择门禁：runtime/frontend/安装工具变化与所有
 release-selected/full runs 都必须成功，不能把 skipped/cancelled 当成通过。文档元数据
-变化不会误触发镜像发布。工作流先运行现有 MySQL fresh/upgrade/FK、backfill、backup
-和权限隔离 drill，然后在独立 runner 顺序运行 `scripts/ci/business-acceptance.sh`。
+变化不会误触发镜像发布。MySQL fresh/upgrade/FK、backfill、backup 和权限隔离演练与
+`scripts/ci/business-acceptance.sh` 分别使用独立的 runner 和临时数据库。两项都必须通过，
+业务验收自行执行迁移，不读取演练产物。
 
 业务入口只接受没有 `.env`、默认端口空闲、本机 Unix Docker endpoint 的新 checkout，
 并要求 `ACCEPTANCE_DISPOSABLE=true`。它创建唯一 Compose project 和独立 PM2 home，
@@ -372,7 +373,7 @@ The Console service worker excludes `/landing` and `/landing/` from its navigati
 共享 UI 升级范围包括 `apps/console/`、`apps/management/` 及其消费的 `packages/`。独立 `apps/landing/` 保留原有页面布局、字体、配色、插画、动效和响应式设计；页面、样式、双语文案与素材只由 Landing 应用持有，不接入共享设计系统、主题 bootstrap 或外观设置。未经用户明确要求，不得以平台 UI 统一或主题升级为由修改 Landing 设计。生产仍由现有 Console Nginx 在 `/landing/` 提供，应用入口和路由保持独立。
 沿用 Vue 3、TypeScript、Vite、Pinia、Vue Router、Tailwind CSS；通用组件统一使用 shadcn-vue；
 依赖的精确版本由根 `pnpm-lock.yaml` 固定，不另建 v2 应用、第二份 lock 或平行共享层。
-安装使用根目录 `pnpm install --frozen-lockfile`；前端 CI 选择 Node 22.x、固定 pnpm 11.0.0。真实业务验收先恢复 Maven 缓存，再安装前端依赖，避免计算缓存键时遍历 `node_modules`。
+安装使用根目录 `pnpm install --frozen-lockfile`；前端 CI 选择 Node 22.x、固定 pnpm 11.0.0。
 当前锁定依赖在 Node 22 系列要求至少 22.22.2；应用 manifest 的 `>=22.12.0` 下限不能代替依赖引擎要求。Dev Container 使用相同的 Node 22 系列与 pnpm 11.0.0，环境更新方式见前置环境说明。
 
 Management forms use patched Zod 4 through `src/lib/toTypedSchema.ts`, which preserves the
@@ -652,6 +653,8 @@ owner/module 的 declarative source contract registry 由 scripts/test/owner-arc
 `.github/workflows/ci.yml` 是 PR、`main` push、merge queue 和手动验证的统一入口。`scripts/ci/select-checks.py` 根据 Git 变更决定领域门禁；无法可靠取得变更范围时选择完整验证，不能把不确定性当成无需检查。共享依赖、流水线脚本、Docker sandbox 与 Python Agent 都有明确的验证归属。修改路径规则时同步更新选择器回归测试，不在多个 workflow 复制路径表。
 
 `ci-ok` 是稳定的 required check。`scripts/ci/check-results.py` 对照选择结果校验 job 状态：选中的门禁必须成功，失败、取消、缺失或意外跳过均不能放行；未选中的领域门禁才允许跳过。镜像发布是同一 CI DAG 中 `ci-ok` 的下游，仅对 `main` push 的发布相关变更执行，不以其他提交或其他运行的成功记录代替当前提交验证。
+
+后端构建与默认、功能全开、功能全关三组测试各自检出源码。每组测试独立运行 Maven verify，构建和全部测试都必须通过。迁移验证由服务容器检查 MySQL 就绪状态，Flyway 通过映射端口连接并执行 migrate 和 validate。业务验收使用同一提交的 Maven 配置和前端锁文件，缓存命中不能替代依赖安装或验证。
 
 前端门禁包含生产构建；Python Agent 使用自身 `uv.lock` 执行测试，不把独立 Python 服务并入 Maven reactor 或九服务生产发布矩阵。CI 与镜像构建都使用固定包管理器版本和 frozen lockfile。仓库已停用 Dependabot 版本更新。依赖、GitHub Actions 和基础镜像升级由维护者手动提交 PR，仍需通过相同的 CI 检查。
 

@@ -94,13 +94,12 @@ export const useContestDetailStore = defineStore("contestDetail", () => {
    * compute contest-scoped prev/next and the "is this problem in this
    * contest" guard without a new API endpoint.
    *
-   * The key used is the same DB-id form that the rest of the store uses
-   * (`userParticipation` keyed by `contestId`). Callers should pass the
-   * DB id, not the URL slug — see `R10.6.1` notes in ContestDetailView.
+   * Both views use the route's contest slug as the cache key.
    */
   async function loadProblems(contestId: string): Promise<ContestProblemSummary[]> {
     const cached = contestProblems.value.get(contestId);
-    if (cached) return cached;
+    // Keep unavailable rows visible, but check for recovered links on the next visit.
+    if (cached?.every((problem) => problem.slug)) return cached;
     const list = await getContestProblems(contestId);
     contestProblems.value.set(contestId, list);
     return list;

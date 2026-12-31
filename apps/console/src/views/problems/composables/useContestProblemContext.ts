@@ -108,15 +108,10 @@ export function useContestProblemContext(
     { immediate: true },
   );
 
-  // Same mirror pattern for problems.
-  const problems = ref<ContestProblemSummary[]>([]);
-  watch(
-    contestId,
-    (id: string | null) => {
-      problems.value = id ? (contestProblems.value.get(id) ?? []) : [];
-    },
-    { immediate: true },
-  );
+  const problems = computed(() => {
+    const id = contestId.value;
+    return id ? (contestProblems.value.get(id) ?? []) : [];
+  });
 
   // Drive the store actions whenever the route's contestId changes.
   // The store actions are idempotent (cached) so re-running them is
@@ -148,8 +143,7 @@ export function useContestProblemContext(
       try {
         await contestStore.loadProblems(id);
       } catch {
-        // Same: failed load leaves `problems` empty and the
-        // `problemBelongsToContest` check will return false.
+        // Keep any existing rows. Without a list, membership remains unknown.
       }
       if (authStore.isAuthenticated) {
         try {
@@ -159,13 +153,6 @@ export function useContestProblemContext(
           // request shouldn't break the page.
         }
       }
-      // Re-read the store maps *after* the awaited loads complete.
-      // Map mutations don't propagate through Vue's watch system
-      // (the Map reference is unchanged), so we have to push the
-      // values into our local mirrors explicitly. This also makes
-      // the local refs the source of truth for downstream consumers
-      // like `problemBelongsToContest`.
-      problems.value = contestProblems.value.get(id) ?? [];
       participation.value = userParticipation.value.get(id) ?? null;
     },
     { immediate: true },

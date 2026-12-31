@@ -183,6 +183,19 @@ describe("ContestProblemList", () => {
     );
   });
 
+  it("keeps an unavailable entry visible without a link or a navigation action", async () => {
+    routerPushMock.mockClear();
+    const wrapper = mountList(makeContest({ status: "RUNNING" }));
+    await wrapper.setProps({ problems: [{ ...makeProblem(), slug: "", title: "" }] });
+
+    const row = wrapper.get("tbody tr");
+    expect(row.text()).toContain("A");
+    expect(row.find("a").exists()).toBe(false);
+    expect(row.find('[data-testid="row-action-1001"]').exists()).toBe(false);
+    await row.trigger("click");
+    expect(routerPushMock).not.toHaveBeenCalled();
+  });
+
   it("forwards ?contestId=... while the contest is RUNNING (anti-cheat active)", async () => {
     routerPushMock.mockClear();
     const wrapper = mountList(makeContest({ status: "RUNNING" }));

@@ -1,5 +1,7 @@
 package com.ulticode.modules.problemlist.projection;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.CollectionUtils;
 import com.ulticode.common.exception.BusinessException;
 import com.ulticode.app.error.ProblemListErrorCode;
 import com.ulticode.app.error.ProblemErrorCode;
@@ -26,11 +28,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -61,71 +67,96 @@ public class DefaultProblemListProjection implements ProblemListProjection {
     // Overview reads
     // ------------------------------------------------------------------
 
+    private static final int OVERVIEW_BATCH_SIZE = 500;
+
     @Override
     public UserProblemListsVO findAll(String locale) {
-        UserProblemListsVO result = new UserProblemListsVO();
-
-        // Get featured lists
         List<ProblemList> featured = problemListMapper.findFeatured();
-        result.setFeaturedLists(featured.stream()
-                .map(this::toSummaryVO)
-                .collect(Collectors.toList()));
-
-        // Get all public lists
-        List<ProblemList> publicLists = problemListMapper.findAllPublic();
-        result.setOwnLists(publicLists.stream()
-                .map(this::toSummaryVO)
-                .collect(Collectors.toList()));
-
-        result.setSavedLists(Collections.emptyList());
+        UserProblemListsVO result = overview(problemListMapper.findAllPublic(), List.of(), featured, null);
         result.setCategories(Collections.emptyList());
-
         return result;
     }
 
     @Override
     public UserProblemListsVO getUserProblemLists(String userId) {
-        UserProblemListsVO result = new UserProblemListsVO();
-
-        // Get user's own lists
-        List<ProblemList> ownLists = problemListMapper.findByAuthorId(userId);
-        result.setOwnLists(ownLists.stream()
-                .map(list -> toSummaryVOWithSavedStatus(list, userId))
-                .collect(Collectors.toList()));
-
-        // Get saved lists
-        List<ProblemListBookmark> bookmarks = problemListBookmarkMapper.findByUserId(userId);
-        List<ProblemListSummaryVO> savedLists = bookmarks.stream()
-                .map(bookmark -> {
-                    ProblemList list = problemListMapper.findById(bookmark.getListId()).orElse(null);
-                    if (list != null && (list.getIsPublic() || list.getAuthorId().equals(userId))) {
-                        ProblemListSummaryVO vo = toSummaryVO(list);
-                        vo.setIsSaved(true);
-                        return vo;
-                    }
-                    return null;
-                })
+        List<ProblemList> own = problemListMapper.findByAuthorId(userId);
+        List<String> bookmarkIds = problemListBookmarkMapper.findByUserId(userId).stream()
+                .map(ProblemListBookmark::getListId).toList();
+        // Bookmark IDs come from request paths and the database compares UUIDs case-insensitively.
+        Map<String, ProblemList> byId = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (List<String> batch : CollectionUtils.split(bookmarkIds, OVERVIEW_BATCH_SIZE)) {
+            problemListMapper.selectByIds(batch).forEach(list -> byId.put(list.getId(), list));
+        }
+        List<ProblemList> saved = bookmarkIds.stream()
+                .map(byId::get)
                 .filter(Objects::nonNull)
-                .collect(Collectors.toList());
-        result.setSavedLists(savedLists);
+                .filter(list -> list.getIsPublic() || userId.equals(list.getAuthorId()))
+                .toList();
+        UserProblemListsVO result = overview(own, saved, problemListMapper.findFeatured(), byId.keySet());
+        result.setCategories(overviewCategories(userId));
+        return result;
+    }
 
-        // Get categories - NOTE: Requires database migration
+    private List<CategorySummaryVO> overviewCategories(String userId) {
         try {
             List<ProblemListCategory> categories = problemListCategoryMapper.findByUserId(userId);
-            result.setCategories(categories.stream()
-                    .map(this::toCategorySummaryVO)
-                    .collect(Collectors.toList()));
-        // broad catch: table may not exist in all deployments
+            // Count all bookmarks in each category, including unavailable or now-private lists.
+            List<String> ids = categories.stream().map(ProblemListCategory::getId).toList();
+            Map<String, Integer> counts = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            for (List<String> batch : CollectionUtils.split(ids, OVERVIEW_BATCH_SIZE)) {
+                problemListBookmarkMapper.selectMaps(new QueryWrapper<ProblemListBookmark>()
+                        .select("category_id", "COUNT(*) AS cnt")
+                        .in("category_id", batch).groupBy("category_id"))
+                        .forEach(row -> counts.put((String) row.get("category_id"),
+                                ((Number) row.get("cnt")).intValue()));
+            }
+            return categories.stream()
+                    .map(cat -> toCategorySummaryVO(cat, counts.getOrDefault(cat.getId(), 0)))
+                    .toList();
         } catch (Exception e) {
             log.warn("Categories table may not exist: {}", e.getMessage());
-            result.setCategories(Collections.emptyList());
+            return Collections.emptyList();
         }
-        // Get featured lists
-        List<ProblemList> featured = problemListMapper.findFeatured();
-        result.setFeaturedLists(featured.stream()
-                .map(list -> toSummaryVOWithSavedStatus(list, userId))
-                .collect(Collectors.toList()));
+    }
 
+    private UserProblemListsVO overview(List<ProblemList> own, List<ProblemList> saved,
+                                        List<ProblemList> featured, Set<String> savedIds) {
+        Set<String> listIds = new LinkedHashSet<>();
+        Set<String> authorIds = new LinkedHashSet<>();
+        for (List<ProblemList> section : List.of(own, saved, featured)) {
+            for (ProblemList list : section) {
+                listIds.add(list.getId());
+                if (list.getAuthorId() != null && !list.getAuthorId().isBlank()) {
+                    authorIds.add(list.getAuthorId());
+                }
+            }
+        }
+        Map<String, Integer> counts = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (List<String> batch : CollectionUtils.split(listIds, OVERVIEW_BATCH_SIZE)) {
+            problemListProblemMapper.countByListIds(batch)
+                    .forEach(row -> counts.put((String) row.get("list_id"), ((Number) row.get("cnt")).intValue()));
+        }
+        Map<String, NotificationUserInfo> authors = new HashMap<>();
+        // Minimize the largest author batch without adding Auth calls or retries.
+        int authorCount = authorIds.size();
+        int batches = (authorCount + OVERVIEW_BATCH_SIZE - 1) / OVERVIEW_BATCH_SIZE;
+        int batchSize = batches > 1 ? (authorCount + batches - 1) / batches : OVERVIEW_BATCH_SIZE;
+        for (List<String> batch : CollectionUtils.split(authorIds, batchSize)) {
+            userReadPort.findByIds(batch).forEach(author -> authors.put(author.id(), author));
+        }
+
+        Function<ProblemList, ProblemListSummaryVO> summarize = list -> {
+            ProblemListSummaryVO vo = toSummaryVO(list, counts.getOrDefault(list.getId(), 0),
+                    authors.get(list.getAuthorId()));
+            if (savedIds != null) {
+                vo.setIsSaved(savedIds.contains(list.getId()));
+            }
+            return vo;
+        };
+        UserProblemListsVO result = new UserProblemListsVO();
+        result.setOwnLists(own.stream().map(summarize).toList());
+        result.setSavedLists(saved.stream().map(summarize).toList());
+        result.setFeaturedLists(featured.stream().map(summarize).toList());
         return result;
     }
 
@@ -312,7 +343,13 @@ public class DefaultProblemListProjection implements ProblemListProjection {
     // Projection helpers (also used by the write-side service)
     // ------------------------------------------------------------------
 
+    @Override
     public ProblemListSummaryVO toSummaryVO(ProblemList list) {
+        return toSummaryVO(list, (int) problemListProblemMapper.countByListId(list.getId()),
+                userReadPort.findById(list.getAuthorId()));
+    }
+
+    private ProblemListSummaryVO toSummaryVO(ProblemList list, int problemCount, NotificationUserInfo author) {
         ProblemListSummaryVO vo = new ProblemListSummaryVO();
         vo.setId(list.getId());
         vo.setName(list.getName());
@@ -327,11 +364,7 @@ public class DefaultProblemListProjection implements ProblemListProjection {
         vo.setCreatedAt(list.getCreatedAt());
         vo.setUpdatedAt(list.getUpdatedAt());
 
-        // Get problem count
-        vo.setProblemCount((int) problemListProblemMapper.countByListId(list.getId()));
-
-        // Get author info
-        NotificationUserInfo author = userReadPort.findById(list.getAuthorId());
+        vo.setProblemCount(problemCount);
         if (author != null) {
             vo.setAuthorName(author.name());
             vo.setAuthorUsername(author.username());
@@ -353,6 +386,10 @@ public class DefaultProblemListProjection implements ProblemListProjection {
 
     @Override
     public CategorySummaryVO toCategorySummaryVO(ProblemListCategory category) {
+        return toCategorySummaryVO(category, problemListBookmarkMapper.findByCategoryId(category.getId()).size());
+    }
+
+    private CategorySummaryVO toCategorySummaryVO(ProblemListCategory category, int listCount) {
         CategorySummaryVO vo = new CategorySummaryVO();
         vo.setId(category.getId());
         vo.setUserId(category.getUserId());
@@ -363,8 +400,7 @@ public class DefaultProblemListProjection implements ProblemListProjection {
         vo.setSortOrder(category.getSortOrder());
         vo.setCreatedAt(category.getCreatedAt());
 
-        // Get list count
-        vo.setListCount((int) problemListBookmarkMapper.findByCategoryId(category.getId()).size());
+        vo.setListCount(listCount);
 
         return vo;
     }

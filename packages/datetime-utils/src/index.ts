@@ -60,6 +60,19 @@ export function formatDateTime(
   })
 }
 
+let lastRelativeTime: { locale: string; formatter: Intl.RelativeTimeFormat } | undefined
+
+function relativeTimeFormatter(locale?: string): Intl.RelativeTimeFormat {
+  if (lastRelativeTime && lastRelativeTime.locale === locale) return lastRelativeTime.formatter
+
+  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+  // The runtime default can change, including when an unsupported locale falls back to it.
+  if (locale && formatter.resolvedOptions().locale === locale) {
+    lastRelativeTime = { locale, formatter }
+  }
+  return formatter
+}
+
 /**
  * Format a date to relative time string (e.g., "2 hours ago", "in 3 days").
  * Uses Intl.RelativeTimeFormat for locale-aware output.
@@ -78,7 +91,7 @@ export function formatRelativeTime(
   const diffHours = Math.floor(diffMins / 60)
   const diffDays = Math.floor(diffHours / 24)
 
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+  const rtf = relativeTimeFormatter(locale)
 
   if (diffSecs < 60) return rtf.format(-diffSecs, 'second')
   if (diffMins < 60) return rtf.format(-diffMins, 'minute')

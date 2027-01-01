@@ -28,9 +28,11 @@ import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -52,6 +54,7 @@ import java.util.stream.Collectors;
 public class DefaultSolutionProjection implements SolutionProjection {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final int COMMENT_AUTHOR_BATCH_SIZE = 100;
 
     private final SolutionMapper solutionMapper;
     private final SolutionCommentMapper solutionCommentMapper;
@@ -72,14 +75,34 @@ public class DefaultSolutionProjection implements SolutionProjection {
                 .orderByAsc(SolutionComment::getCreatedAt);
 
         List<SolutionComment> comments = solutionCommentMapper.selectList(queryWrapper);
+        List<String> authorIds = comments.stream()
+                .filter(Objects::nonNull)
+                .map(SolutionComment::getUserId)
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(id -> !id.isBlank())
+                .distinct()
+                .toList();
+        Map<String, SolutionUserReadPort.UserSummary> authors = new HashMap<>();
+        for (int start = 0; start < authorIds.size(); start += COMMENT_AUTHOR_BATCH_SIZE) {
+            int end = Math.min(start + COMMENT_AUTHOR_BATCH_SIZE, authorIds.size());
+            authors.putAll(userReadPort.findAllById(authorIds.subList(start, end)));
+        }
 
+        // The directory keys summaries by trimmed ID, but the VO keeps the stored ID.
+        Function<String, SolutionUserReadPort.UserSummary> findAuthor = id -> authors.get(id.trim());
         return comments.stream()
-                .map(this::toCommentVO)
+                .map(comment -> toCommentVO(comment, findAuthor))
                 .collect(Collectors.toList());
     }
 
     @Override
     public SolutionCommentVO toCommentVO(SolutionComment comment) {
+        return toCommentVO(comment, userReadPort::findById);
+    }
+
+    private SolutionCommentVO toCommentVO(
+            SolutionComment comment, Function<String, SolutionUserReadPort.UserSummary> findAuthor) {
         if (comment == null) {
             return null;
         }
@@ -96,7 +119,7 @@ public class DefaultSolutionProjection implements SolutionProjection {
         vo.setIsFlagged(comment.getIsFlagged());
 
         if (comment.getUserId() != null) {
-            var author = userReadPort.findById(comment.getUserId());
+            var author = findAuthor.apply(comment.getUserId());
             if (author != null) {
                 vo.setAuthorUsername(author.username());
                 vo.setAuthorAvatar(author.avatar());

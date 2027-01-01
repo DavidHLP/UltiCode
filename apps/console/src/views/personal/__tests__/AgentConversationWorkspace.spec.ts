@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { renderMarkdown } from "@ulticode/markdown-utils";
 import { computed, reactive, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SubmissionRecord } from "@/types/submission";
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   workspace: null as object | null,
 }));
 
+vi.mock("@ulticode/markdown-utils", { spy: true });
 vi.mock("@/api/agent", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/api/agent")>(),
   agentApi: { getCapabilities: mocks.getCapabilities },
@@ -418,6 +420,54 @@ describe("AgentConversationWorkspace", () => {
     expect(wrapper.get('[role="checkbox"]').attributes("disabled")).toBeDefined();
     finishNew();
     await flushPromises();
+    wrapper.unmount();
+  });
+
+  it("skips unchanged answers while typing and sanitizes a replacement on the same turn", async () => {
+    const turns = ref(
+      ["**First**", "**Second**"].map((answer, index) => ({
+        turnId: String(index),
+        question: "Explain",
+        status: "completed",
+        answer,
+        citations: [],
+        trace: [],
+      })),
+    );
+    mocks.route.query = { conversationId };
+    mocks.workspace = {
+      ...createWorkspace(),
+      conversation: ref({ conversationId, sourceSubmissionId: submissionId }),
+      sourceSubmissionId: ref(submissionId),
+      turns,
+    };
+    const wrapper = mount(AgentConversationWorkspace);
+    await flushPromises();
+    const answers = () =>
+      wrapper
+        .findAll("article .typeset.typeset-docs strong")
+        .map((el) => el.text());
+    expect(answers()).toEqual(["First", "Second"]);
+    vi.mocked(renderMarkdown).mockClear();
+
+    await wrapper.get("textarea").setValue("b");
+    await wrapper.get("textarea").setValue("bi");
+    expect(wrapper.get("#agent-composer-hint").text()).toContain("2/200");
+    expect(renderMarkdown).not.toHaveBeenCalled();
+
+    const replacement =
+      '**Updated**\n\n<img src=x onerror="alert(1)"> [bad](javascript:alert(1))';
+    turns.value[0].answer = replacement;
+    await flushPromises();
+    expect(renderMarkdown).toHaveBeenCalledExactlyOnceWith(replacement);
+    expect(answers()).toEqual(["Updated", "Second"]);
+    expect(
+      wrapper.find('article [onerror], article a[href^="javascript:"]').exists(),
+    ).toBe(false);
+
+    turns.value.reverse();
+    await flushPromises();
+    expect(answers()).toEqual(["Second", "Updated"]);
     wrapper.unmount();
   });
 

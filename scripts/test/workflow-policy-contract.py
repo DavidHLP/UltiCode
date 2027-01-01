@@ -233,6 +233,14 @@ class WorkflowExecutionContract(unittest.TestCase):
                                env={**os.environ, "FEATURES": profile, "GITHUB_ENV": str(output)})
                 self.assertEqual(set(output.read_text().splitlines()), {f"{flag}={enabled}" for flag in flags})
 
+    def test_backend_verification_runs_alongside_build(self):
+        workflow = policy.yaml.load((ROOT / ".github/workflows/_backend.yml").read_text(), Loader=policy.WorkflowLoader)
+        for name in ("backend-build", "backend-test", "backend-test-features"):
+            with self.subTest(job=name):
+                job = workflow["jobs"][name]
+                self.assertNotIn("needs", job)
+                self.assertNotIn("if", job)
+
 
 if __name__ == "__main__":
     unittest.main()

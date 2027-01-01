@@ -140,7 +140,6 @@ jobs:
 
   backend-test:
     name: Backend Test
-    needs: backend-build
     runs-on: ubuntu-latest
     timeout-minutes: 40
     services:
@@ -219,7 +218,6 @@ jobs:
   # backend-test job 覆盖.
   backend-test-features:
     name: Backend Test (features ${{ matrix.features }})
-    needs: backend-build
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:

@@ -211,6 +211,14 @@ class WorkflowPolicyContract(unittest.TestCase):
         action.write_text(json.dumps({"runs": {"using": "composite", "steps": [{"run": "true", "shell": "bash"}]}}))
         self.assertEqual(self.check(data), [])
 
+    def test_business_hashes_maven_inputs_before_installing_frontend(self):
+        workflow = policy.yaml.load((ROOT / ".github/workflows/_acceptance.yml").read_text(), Loader=policy.WorkflowLoader)
+        steps = workflow["jobs"]["business"]["steps"]
+        actions = [step.get("uses", "").split("@")[0] for step in steps]
+        java = actions.index("actions/setup-java")
+        self.assertEqual(steps[java]["with"]["cache"], "maven")
+        self.assertLess(java, actions.index("./.github/actions/setup-frontend"))
+
     def test_unbounded_jobs_masked_failures_and_inherited_secrets_fail(self):
         for field, value in (("timeout-minutes", None), ("timeout-minutes", 0), ("timeout-minutes", True),
                              ("timeout-minutes", 121), ("continue-on-error", True), ("secrets", "inherit")):

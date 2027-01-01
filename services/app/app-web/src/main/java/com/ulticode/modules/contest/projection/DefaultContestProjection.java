@@ -28,7 +28,7 @@ import com.ulticode.modules.contest.mapper.ContestSubmissionMapper;
 import com.ulticode.modules.contest.mapper.GlobalRankingMapper;
 import com.ulticode.modules.contest.service.RankingService;
 import com.ulticode.submission.api.dto.SubmissionVO;
-import com.ulticode.app.api.service.ProblemFactsPort;
+import com.ulticode.modules.contest.port.ContestProblemFactsPort;
 import com.ulticode.submission.api.service.SubmissionReadPort;
 import com.ulticode.app.api.service.SubmissionUserReadPort;
 import lombok.RequiredArgsConstructor;
@@ -70,7 +70,7 @@ public class DefaultContestProjection implements ContestProjection {
     private final ContestSubmissionMapper contestSubmissionMapper;
     private final GlobalRankingMapper globalRankingMapper;
     private final ContestAnnouncementMapper contestAnnouncementMapper;
-    private final ProblemFactsPort problemFactsPort;
+    private final ContestProblemFactsPort problemFactsPort;
     private final RankingService rankingService;
     private final SubmissionReadPort submissionProjection;
     private final SubmissionUserReadPort submissionUserReadPort;
@@ -253,12 +253,14 @@ public class DefaultContestProjection implements ContestProjection {
         if (!isPubliclyVisible(contest)) {
             throw new BusinessException(ContestErrorCode.CONTEST_NOT_FOUND);
         }
-        return contestProblemMapper.findByContestId(contestId).stream()
+        List<ContestProblem> entries = contestProblemMapper.findByContestId(contestId);
+        var factsById = problemFactsPort.findContestProblemFactsBatch(
+                entries.stream().map(ContestProblem::getProblemId).toList());
+        return entries.stream()
                 .map(cp -> {
                     ContestProblemVO vo = new ContestProblemVO();
                     BeanUtils.copyProperties(cp, vo);
-                    ProblemFactsPort.ContestProblemFacts facts =
-                            problemFactsPort.findContestProblemFacts(cp.getProblemId());
+                    var facts = factsById.get(cp.getProblemId());
                     if (facts != null) {
                         vo.setTitle(facts.title());
                         vo.setSlug(facts.slug());

@@ -22,7 +22,6 @@ jobs:
         run: bash scripts/dev/owner-migration-safety-integration-test.sh
   business:
     name: Clean install and real business lifecycle
-    needs: migration-safety
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:

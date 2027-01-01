@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch } from "vue";
+import { computed, ref, onMounted, onUnmounted, watch } from "vue";
 import { Card, CardContent } from "@ulticode/design-system/ui/card";
 import { Button } from "@ulticode/design-system/ui/button";
 import { Calendar, Clock, PlayCircle, Users } from "@lucide/vue";
@@ -14,6 +14,7 @@ const props = defineProps<{
 
 const router = useRouter();
 const { t } = useI18n();
+const visibleContests = computed(() => props.contests.slice(0, 2));
 const countdowns = ref<Map<string, string>>(new Map());
 const progress = ref<Map<string, number>>(new Map());
 let intervalId: number | null = null;
@@ -48,7 +49,7 @@ function getContestTypeLabel(type: string): string {
 function updateTimers() {
   const now = Date.now();
 
-  props.contests.forEach((contest) => {
+  visibleContests.value.forEach((contest) => {
     const endMs = getContestEndTimeMs(contest);
     const startMs = new Date(contest.startTime).getTime();
 
@@ -81,13 +82,7 @@ function getProgress(contestId: string): number {
   return progress.value.get(contestId) ?? 0;
 }
 
-watch(
-  () => props.contests,
-  () => {
-    updateTimers();
-  },
-  { immediate: true },
-);
+watch(visibleContests, updateTimers, { immediate: true });
 
 onMounted(() => {
   updateTimers();
@@ -124,7 +119,7 @@ onUnmounted(() => {
 
     <div class="grid gap-6 lg:grid-cols-2">
       <Card
-        v-for="contest in contests.slice(0, 2)"
+        v-for="contest in visibleContests"
         :key="contest.id"
         class="group relative overflow-hidden hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-0 active:translate-y-0"
       >

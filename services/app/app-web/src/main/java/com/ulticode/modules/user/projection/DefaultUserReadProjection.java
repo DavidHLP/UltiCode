@@ -143,7 +143,8 @@ public class DefaultUserReadProjection implements UserReadProjection {
         UserStatsDTO stats = new UserStatsDTO();
 
         // Get solved counts by difficulty
-        List<DifficultyCountDTO> solvedByDifficulty = submissionUserStats.countAcceptedProblemsByDifficulty(id);
+        List<Long> acceptedIds = submissionUserStats.findAcceptedProblemIdsByUserId(id);
+        List<DifficultyCountDTO> solvedByDifficulty = problemDifficultyReadPort.countByDifficultyForIds(acceptedIds);
         Map<String, UserStatsDTO.DifficultyStats> statsMap = new HashMap<>();
 
         // Initialize with zero counts for all difficulties

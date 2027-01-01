@@ -4,13 +4,11 @@ import com.ulticode.common.dto.DifficultyCountDTO;
 
 import java.util.List;
 
-/**
- * Read-side port for published Problem counts grouped by difficulty.
- *
- * <p>The existing {@link DifficultyCountDTO} is reused. Providers return an
- * empty list when no published rows exist and never return {@code null}.
- */
+/** Read-side port for App-owned problem difficulty counts. */
 public interface ProblemDifficultyReadPort {
+
+    /** Count distinct accepted IDs, including unpublished problems but excluding deleted ones. */
+    List<DifficultyCountDTO> countByDifficultyForIds(List<Long> problemIds);
 
     /**
      * Count published, non-deleted Problems by difficulty.

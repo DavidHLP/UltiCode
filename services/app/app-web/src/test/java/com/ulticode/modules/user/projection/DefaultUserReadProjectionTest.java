@@ -4,6 +4,7 @@ import com.ulticode.app.error.UserErrorCode;
 import com.ulticode.app.user.port.UserDirectoryProjection;
 import com.ulticode.app.user.port.UserSummaryView;
 import com.ulticode.common.auth.CurrentUserProvider;
+import com.ulticode.common.dto.DifficultyCountDTO;
 import com.ulticode.common.error.BaseErrorCode;
 import com.ulticode.common.exception.BusinessException;
 import com.ulticode.modules.follow.port.FollowCountPort;
@@ -23,6 +24,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.cache.annotation.AnnotationCacheOperationSource;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.cache.interceptor.CacheInterceptor;
+import org.springframework.dao.RecoverableDataAccessException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -38,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
@@ -104,6 +111,51 @@ class DefaultUserReadProjectionTest {
                 true,
                 false,
                 LocalDateTime.now().minusDays(5));
+    }
+
+    @Test
+    void statsUseAcceptedIdsInsteadOfReverseProblemLookups() {
+        var ids = List.of(1L, 2L, 3L);
+        when(userReadMapper.selectById("test-user-id")).thenReturn(testUser);
+        when(submissionUserStats.findAcceptedProblemIdsByUserId("test-user-id")).thenReturn(ids);
+        when(problemDifficultyReadPort.countByDifficultyForIds(ids)).thenReturn(List.of(
+                new DifficultyCountDTO("Easy", 1L), new DifficultyCountDTO("Expert", 1L)));
+        when(problemDifficultyReadPort.countByDifficulty()).thenReturn(List.of(new DifficultyCountDTO("Easy", 5L)));
+
+        var stats = userReadProjection.getUserStatsById("test-user-id");
+
+        assertThat(stats.getTotalSolved()).isEqualTo(2);
+        assertThat(stats.getStats()).containsOnlyKeys("Easy", "Medium", "Hard");
+        assertThat(stats.getStats().get("Easy").getCount()).isOne();
+        assertThat(stats.getStats().get("Easy").getTotal()).isEqualTo(5);
+        verify(submissionUserStats).findAcceptedProblemIdsByUserId("test-user-id");
+        verify(submissionUserStats, never()).countAcceptedProblemsByDifficulty(anyString());
+    }
+
+    @Test
+    void failedReadsDoNotPopulateUserStatsCache() {
+        var cache = new ConcurrentMapCacheManager("userStats");
+        var interceptor = new CacheInterceptor();
+        interceptor.setCacheManager(cache);
+        interceptor.setCacheOperationSources(new AnnotationCacheOperationSource());
+        interceptor.afterPropertiesSet();
+        interceptor.afterSingletonsInstantiated();
+        var factory = new ProxyFactory(userReadProjection);
+        factory.addAdvice(interceptor);
+        var projection = (UserReadProjection) factory.getProxy();
+        var ids = List.of(1L);
+        when(userReadMapper.selectById("test-user-id")).thenReturn(testUser);
+        when(submissionUserStats.findAcceptedProblemIdsByUserId("test-user-id"))
+                .thenThrow(new IllegalStateException("owner unavailable")).thenReturn(ids);
+        when(problemDifficultyReadPort.countByDifficultyForIds(ids))
+                .thenThrow(new RecoverableDataAccessException("connection lost"))
+                .thenReturn(List.of(new DifficultyCountDTO("Easy", 1L)));
+
+        assertThrows(IllegalStateException.class, () -> projection.getUserStatsById("test-user-id"));
+        assertThrows(RecoverableDataAccessException.class, () -> projection.getUserStatsById("test-user-id"));
+        var recovered = projection.getUserStatsById("test-user-id");
+        assertThat(recovered.getTotalSolved()).isOne();
+        assertThat(projection.getUserStatsById("test-user-id")).isSameAs(recovered);
     }
 
     @Nested

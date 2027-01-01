@@ -456,13 +456,14 @@ class WorkflowStore:
     def list_conversations(self, owner_id: str, *, offset: int, limit: int) -> list[dict[str, object]]:
         with self._connect() as db:
             rows = db.execute(
-                """SELECT c.*, COUNT(t.turn_id) AS turn_count,
+                """SELECT c.*,
+                          (SELECT COUNT(turn_id) FROM conversation_turns
+                           WHERE conversation_id=c.conversation_id) AS turn_count,
                           (SELECT question FROM conversation_turns
                            WHERE conversation_id=c.conversation_id ORDER BY turn_index DESC LIMIT 1) AS last_question
-                   FROM conversations c LEFT JOIN conversation_turns t
-                     ON t.conversation_id=c.conversation_id
-                   WHERE c.owner_id=? GROUP BY c.conversation_id
-                   ORDER BY c.updated_at DESC,c.conversation_id DESC LIMIT ? OFFSET ?""",
+                   FROM (SELECT * FROM conversations WHERE owner_id=?
+                         ORDER BY updated_at DESC,conversation_id DESC LIMIT ? OFFSET ?) c
+                   ORDER BY c.updated_at DESC,c.conversation_id DESC""",
                 (owner_id, limit, offset),
             ).fetchall()
         return [dict(row) for row in rows]
@@ -546,22 +547,55 @@ class WorkflowStore:
             ).fetchone()
         return self._conversation_turn_decode(row) if row else None
 
+    @staticmethod
+    def _conversation_turn_rows(
+        db: sqlite3.Connection, conversation_id: str, owner_id: str, before: int | None, limit: int,
+    ) -> list[sqlite3.Row]:
+        if before is None:
+            return db.execute(
+                """SELECT * FROM conversation_turns WHERE conversation_id=? AND owner_id=?
+                   ORDER BY turn_index DESC LIMIT ?""",
+                (conversation_id, owner_id, limit),
+            ).fetchall()
+        return db.execute(
+            """SELECT * FROM conversation_turns WHERE conversation_id=? AND owner_id=? AND turn_index<?
+               ORDER BY turn_index DESC LIMIT ?""",
+            (conversation_id, owner_id, before, limit),
+        ).fetchall()
+
+    def get_conversation_page(
+        self, conversation_id: str, owner_id: str, *, before: int | None, limit: int,
+    ) -> tuple[dict[str, object], list[dict[str, object]], bool] | None:
+        with self._connect() as db:
+            # Keep the summary, visible turns and current runs in one snapshot across retries.
+            db.execute("BEGIN")
+            summary = self._conversation_summary(db, conversation_id, owner_id)
+            if summary is None:
+                return None
+            rows = self._conversation_turn_rows(db, conversation_id, owner_id, before, limit + 1)
+            if not rows:
+                return dict(summary), [], False
+            visible = rows[:limit]
+            events = db.execute(
+                """SELECT e.* FROM conversation_turns t JOIN conversation_events e
+                     ON e.turn_id=t.turn_id AND e.run_id=t.run_id
+                   WHERE t.conversation_id=? AND t.owner_id=? AND t.turn_index BETWEEN ? AND ?
+                     AND e.kind IN ('stage_started','stage_finished')
+                   ORDER BY t.turn_index,e.seq""",
+                (conversation_id, owner_id, visible[-1]["turn_index"], visible[0]["turn_index"]),
+            ).fetchall()
+        stages = {row["turn_id"]: [] for row in visible}
+        for event in events:
+            stages[event["turn_id"]].append(self._conversation_event_decode(event))
+        turns = [dict(self._conversation_turn_decode(row), stages=stages[row["turn_id"]])
+                 for row in reversed(visible)]
+        return dict(summary), turns, len(rows) > limit
+
     def list_conversation_turns(
         self, conversation_id: str, owner_id: str, *, before: int | None, limit: int,
     ) -> list[dict[str, object]]:
         with self._connect() as db:
-            if before is None:
-                rows = db.execute(
-                    """SELECT * FROM conversation_turns WHERE conversation_id=? AND owner_id=?
-                       ORDER BY turn_index DESC LIMIT ?""",
-                    (conversation_id, owner_id, limit),
-                ).fetchall()
-            else:
-                rows = db.execute(
-                    """SELECT * FROM conversation_turns WHERE conversation_id=? AND owner_id=? AND turn_index<?
-                       ORDER BY turn_index DESC LIMIT ?""",
-                    (conversation_id, owner_id, before, limit),
-                ).fetchall()
+            rows = self._conversation_turn_rows(db, conversation_id, owner_id, before, limit)
         return [self._conversation_turn_decode(row) for row in reversed(rows)]
 
     def start_conversation_turn(
@@ -768,6 +802,11 @@ class WorkflowStore:
                 raise
         return self._conversation_turn_decode(updated)
 
+    @staticmethod
+    def _conversation_event_decode(row: sqlite3.Row) -> dict[str, object]:
+        return {"seq": row["seq"], "runId": row["run_id"], "kind": row["kind"],
+                "detail": json.loads(row["detail_json"]), "createdAt": row["created_at"]}
+
     def conversation_events(
         self, conversation_id: str, turn_id: str, owner_id: str, *, after: int, limit: int = 100,
     ) -> tuple[list[dict[str, object]], int]:
@@ -779,8 +818,7 @@ class WorkflowStore:
                    ORDER BY e.seq LIMIT ?""",
                 (conversation_id, turn_id, owner_id, after, limit),
             ).fetchall()
-        events = [{"seq": row["seq"], "runId": row["run_id"], "kind": row["kind"],
-                   "detail": json.loads(row["detail_json"]), "createdAt": row["created_at"]} for row in rows]
+        events = [self._conversation_event_decode(row) for row in rows]
         return events, (int(rows[-1]["seq"]) if rows else after)
 
     def conversation_stages(self, conversation_id: str, turn_id: str, owner_id: str, run_id: str) -> list[dict[str, object]]:
@@ -794,8 +832,7 @@ class WorkflowStore:
                    ORDER BY e.seq""",
                 (conversation_id, turn_id, owner_id, run_id),
             ).fetchall()
-        return [{"seq": row["seq"], "runId": row["run_id"], "kind": row["kind"],
-                 "detail": json.loads(row["detail_json"]), "createdAt": row["created_at"]} for row in rows]
+        return [self._conversation_event_decode(row) for row in rows]
 
     def delete_conversation(self, conversation_id: str, owner_id: str) -> None:
         with self._connect() as db:

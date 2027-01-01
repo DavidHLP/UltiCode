@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ulticode.common.exception.BusinessException;
 import com.ulticode.common.response.PageResult;
+import com.ulticode.common.response.PaginationRequest;
 import com.ulticode.modules.contest.dto.ContestListVO;
 import com.ulticode.modules.contest.dto.ContestProblemVO;
 import com.ulticode.modules.contest.dto.ContestQueryDTO;
@@ -28,7 +29,7 @@ import com.ulticode.modules.contest.mapper.ContestSubmissionMapper;
 import com.ulticode.modules.contest.mapper.GlobalRankingMapper;
 import com.ulticode.modules.contest.service.RankingService;
 import com.ulticode.submission.api.dto.SubmissionVO;
-import com.ulticode.app.api.service.ProblemFactsPort;
+import com.ulticode.modules.contest.port.ContestProblemFactsPort;
 import com.ulticode.submission.api.service.SubmissionReadPort;
 import com.ulticode.app.api.service.SubmissionUserReadPort;
 import lombok.RequiredArgsConstructor;
@@ -70,7 +71,7 @@ public class DefaultContestProjection implements ContestProjection {
     private final ContestSubmissionMapper contestSubmissionMapper;
     private final GlobalRankingMapper globalRankingMapper;
     private final ContestAnnouncementMapper contestAnnouncementMapper;
-    private final ProblemFactsPort problemFactsPort;
+    private final ContestProblemFactsPort problemFactsPort;
     private final RankingService rankingService;
     private final SubmissionReadPort submissionProjection;
     private final SubmissionUserReadPort submissionUserReadPort;
@@ -253,12 +254,14 @@ public class DefaultContestProjection implements ContestProjection {
         if (!isPubliclyVisible(contest)) {
             throw new BusinessException(ContestErrorCode.CONTEST_NOT_FOUND);
         }
-        return contestProblemMapper.findByContestId(contestId).stream()
+        List<ContestProblem> entries = contestProblemMapper.findByContestId(contestId);
+        var factsById = problemFactsPort.findContestProblemFactsBatch(
+                entries.stream().map(ContestProblem::getProblemId).toList());
+        return entries.stream()
                 .map(cp -> {
                     ContestProblemVO vo = new ContestProblemVO();
                     BeanUtils.copyProperties(cp, vo);
-                    ProblemFactsPort.ContestProblemFacts facts =
-                            problemFactsPort.findContestProblemFacts(cp.getProblemId());
+                    var facts = factsById.get(cp.getProblemId());
                     if (facts != null) {
                         vo.setTitle(facts.title());
                         vo.setSlug(facts.slug());
@@ -506,25 +509,19 @@ public class DefaultContestProjection implements ContestProjection {
     @Override
     @Cacheable(value = "contestRanking", key = "'globalPaginated:' + #page + ':' + #limit + ':' + (#country ?: '_all')")
     public PageResult<ContestRankingVO> getGlobalRankingsPaginated(Integer page, Integer limit, String country) {
-        int currentPage = (page != null && page > 0) ? page : 1;
-        int currentLimit = (limit != null && limit > 0) ? Math.min(limit, 100) : 50;
+        PaginationRequest request = PaginationRequest.of(page, limit, 50);
         boolean filtered = country != null && !country.isBlank();
-        long total = filtered
-                ? globalRankingMapper.findByCountry(country).size()
-                : globalRankingMapper.countTotal();
-        int offset = (currentPage - 1) * currentLimit;
-        List<GlobalRanking> rankings = filtered
-                ? globalRankingMapper.findByCountry(country)
-                : globalRankingMapper.findRankingsPaginated(currentLimit, offset);
-        if (filtered) {
-            int from = Math.min(offset, rankings.size());
-            int to = Math.min(offset + currentLimit, rankings.size());
-            rankings = rankings.subList(from, to);
+        long total = filtered ? globalRankingMapper.countByCountry(country) : globalRankingMapper.countTotal();
+        if (request.offset() >= total) {
+            return PageResult.of(new ArrayList<>(), total, request);
         }
+        List<GlobalRanking> rankings = filtered
+                ? globalRankingMapper.findByCountryPaginated(country, request.pageSize(), request.offset())
+                : globalRankingMapper.findRankingsPaginated(request.pageSize(), request.offset());
         List<ContestRankingVO> paginatedList = rankings.stream()
                 .map(this::toRankingVO)
                 .collect(Collectors.toList());
-        return PageResult.of(paginatedList, total, currentPage, currentLimit);
+        return PageResult.of(paginatedList, total, request);
     }
 
     @Override

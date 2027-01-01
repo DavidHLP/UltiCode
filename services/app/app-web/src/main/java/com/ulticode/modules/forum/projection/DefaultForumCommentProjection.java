@@ -5,9 +5,11 @@ import com.ulticode.modules.forum.entity.ForumComment;
 import com.ulticode.modules.forum.port.ForumUserReadPort;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Objects;
 
 /**
  * Default {@link ForumCommentProjection} implementation.
@@ -54,34 +56,30 @@ public class DefaultForumCommentProjection implements ForumCommentProjection {
             List<? extends ForumComment> comments,
             Map<String, ForumUserReadPort.UserSummary> authorMap) {
 
-        List<? extends ForumComment> topLevel = comments.stream()
-                .filter(c -> c.getParentId() == null)
-                .collect(Collectors.toList());
-
-        return topLevel.stream()
-                .map(c -> {
-                    ForumCommentVO vo = toCommentVO(c, authorMap);
-                    List<ForumCommentVO> replies = findReplies(c.getId(), comments, authorMap);
-                    if (!replies.isEmpty()) {
-                        vo.setReplies(replies);
-                    }
-                    return vo;
-                })
-                .collect(Collectors.toList());
+        Map<String, List<ForumComment>> byParent = new HashMap<>();
+        for (ForumComment comment : comments) {
+            byParent.computeIfAbsent(comment.getParentId(), ignored -> new ArrayList<>()).add(comment);
+        }
+        return findReplies(null, byParent, authorMap);
     }
 
     private List<ForumCommentVO> findReplies(
             String parentId,
-            List<? extends ForumComment> allComments,
+            Map<String, List<ForumComment>> byParent,
             Map<String, ForumUserReadPort.UserSummary> authorMap) {
 
-        return allComments.stream()
-                .filter(c -> parentId.equals(c.getParentId()))
-                .map(c -> {
-                    ForumCommentVO vo = toCommentVO(c, authorMap);
-                    vo.setReplies(findReplies(c.getId(), allComments, authorMap));
-                    return vo;
-                })
-                .collect(Collectors.toList());
+        List<ForumComment> children = byParent.getOrDefault(parentId, List.of());
+        List<ForumCommentVO> result = new ArrayList<>(children.size());
+        for (ForumComment child : children) {
+            ForumCommentVO vo = toCommentVO(child, authorMap);
+            String childId = Objects.requireNonNull(child.getId(), "Comment ID is required");
+            List<ForumCommentVO> replies = findReplies(childId, byParent, authorMap);
+            // Only top-level leaves omit replies from the response.
+            if (parentId != null || !replies.isEmpty()) {
+                vo.setReplies(replies);
+            }
+            result.add(vo);
+        }
+        return result;
     }
 }

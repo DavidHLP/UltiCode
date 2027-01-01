@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { Badge } from '@ulticode/design-system/ui/badge'
 import { Button } from '@ulticode/design-system/ui/button'
 import {
@@ -11,6 +12,8 @@ import {
 import { GripVertical as IconGripVertical, EllipsisVertical as IconDotsVertical } from '@lucide/vue'
 
 import type { TestCase } from '@/api/admin/test-cases'
+
+const { locale } = useI18n()
 
 defineProps<{
   testCases: TestCase[]
@@ -27,9 +30,18 @@ const emit = defineEmits<{
 
 <template>
   <div class="col-span-4 space-y-1 max-h-[500px] overflow-y-auto">
+    <!-- Menu actions capture the whole case, even when a reload keeps the same ID. -->
     <div
       v-for="(testCase, index) in testCases"
       :key="testCase.id"
+      v-memo="[
+        testCase,
+        index,
+        activeId === testCase.id,
+        testCase.isSample,
+        testCase.isHidden,
+        locale,
+      ]"
       class="flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-colors"
       :class="
         activeId === testCase.id ? 'bg-primary/10 border border-primary/20' : 'hover:bg-muted/50'

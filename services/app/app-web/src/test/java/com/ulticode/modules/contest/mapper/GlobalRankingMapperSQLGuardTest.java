@@ -15,6 +15,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 class GlobalRankingMapperSQLGuardTest {
 
     @Test
+    void countryRankingCountsWithoutProfilesAndPagesInStableOrder() throws NoSuchMethodException {
+        Method count = GlobalRankingMapper.class.getDeclaredMethod("countByCountry", String.class);
+        Method page = GlobalRankingMapper.class.getDeclaredMethod(
+                "findByCountryPaginated", String.class, int.class, long.class);
+
+        assertThat(joinedSql(count)).contains("count(*)", "where country = #{country}").doesNotContain("join");
+        assertThat(joinedSql(page)).contains("left join user_profiles", "where g.country = #{country}",
+                "order by g.global_rank asc, g.id asc limit #{limit} offset #{offset}");
+    }
+
+    @Test
     @DisplayName("ranking display queries join user_profiles instead of removed users.name")
     void displayQueriesUseUserProfiles() {
         List<Method> displayQueries = Arrays.stream(GlobalRankingMapper.class.getDeclaredMethods())

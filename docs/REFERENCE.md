@@ -10,12 +10,16 @@
 | --- | --- | --- |
 | Auth | `http://localhost:9101` / `/auth/**` | `backend-auth` |
 | Admin | `http://localhost:9102` / `/admin/**`、`/moderation/**` | `backend-admin` |
-| App | `http://localhost:9103` / `/users`、`/problems`、`/contests`、`/solutions`、`/forum`、`/learning-plans/**`、`/search`、`/ws/**` | `backend-app` |
+| App | `http://localhost:9103` / `/users`、`/problems`、`/contest`、`/solutions`、`/forum`、`/learning-plans/**`、`/search`、`/ws/**` | `backend-app` |
 | Notification | `http://localhost:9105` / `/notifications/**` | `backend-notification` |
 | Submission | internal `9106` / Dubbo `20886` | `backend-submission` |
 | Judge | internal Dubbo `20884` | `backend-judge` |
 
+`GET /contest/{id}/problems` 接受比赛 ID 或 slug，按比赛题序返回公开比赛的题目。App 在本地批量读取标题、slug、难度和通过率。题目缺失时保留对应的比赛题目条目，省略缺失字段。遇到可恢复的数据访问异常时，App 最多重读整批一次。若事务或事务同步已激活，则不重试。读取最终失败时保留所有条目和题序，不逐题重试。Console 保留缺少 slug 的条目并禁用其导航，下次加载该比赛题单时重新请求。完整题单和空题单继续使用缓存。
+
 `POST /learning-plans` 为当前已认证、有效且未封禁的用户保存已确认的学习计划。请求必须携带规范 UUID 格式的 `Idempotency-Key`，且来源提交必须属于当前用户。相同 key 和请求内容重试时返回原记录；同一 key 携带不同内容时返回 HTTP 409（业务码 `40900`）。`GET /learning-plans/{id}` 和 `GET /learning-plans/by-key/{key}` 仅返回当前用户拥有的记录。
+
+`GET /contest/rankings/global` 的 `country` 为空或全空白时返回全球榜。按国家筛选时，`total` 只统计该国用户，`rank` 仍为全球名次，同名次按排名记录 ID 升序排列。`page` 从 1 开始，`limit` 默认 50、上限 100，超过末页时保留分页信息并返回空列表。
 
 App 受保护路由对未认证请求返回 HTTP 401；已认证但缺少所需角色时返回 HTTP 403。显式公开路由继续允许匿名访问。
 

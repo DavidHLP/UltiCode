@@ -345,9 +345,13 @@ describe("useProblemExplorer", () => {
 
   describe("request scheduling", () => {
     it("debounces searchQuery by 300ms and collapses rapid changes into one fetch", async () => {
+      mocks.fetchProblems.mockResolvedValueOnce(
+        page([makeProblem({ title: "Binary Search", slug: "binary-search" })]),
+      );
       const wrapper = await mountExplorer();
       mocks.fetchProblems.mockClear();
       const ex = explorerOf(wrapper);
+      const initialRows = ex.displayedProblems.value;
 
       ex.setSearchQuery("two");
       ex.setSearchQuery("two-s");
@@ -360,6 +364,7 @@ describe("useProblemExplorer", () => {
       // 1ms short of the window: still no fetch.
       await vi.advanceTimersByTimeAsync(299);
       expect(mocks.fetchProblems).not.toHaveBeenCalled();
+      expect(ex.displayedProblems.value).toBe(initialRows);
 
       // At 300ms exactly one fetch fires with the latest query — Vue's
       // watcher batching plus the composable's clearTimeout collapse the
@@ -369,6 +374,7 @@ describe("useProblemExplorer", () => {
       expect(mocks.fetchProblems.mock.calls[0][0]).toMatchObject({
         search: "two-sum",
       });
+      expect(ex.displayedProblems.value).toEqual([]);
     });
 
     it("triggers an immediate fetch when a non-search filter changes (no debounce)", async () => {

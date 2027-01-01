@@ -7,6 +7,7 @@ import subprocess
 import sys
 import traceback
 import uuid
+from contextlib import contextmanager
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -2489,6 +2490,66 @@ def test_cancelled_run_lock_blocks_new_turn_across_app_instances(tmp_path):
                     assert accepted.status_code == 200
 
     asyncio.run(scenario())
+
+
+def test_conversation_detail_batches_only_visible_current_run_stages(tmp_path, monkeypatch):
+    app = create_app(state_path=tmp_path / "conversation.sqlite3", client_factory=SessionClient)
+    store = app.state.store
+    cid = str(uuid.uuid4())
+    owner = "owner-1"
+    store.create_conversation(cid, owner, str(uuid.uuid4()), "History", now=0)
+    expected = []
+    for index in range(1, 6):
+        tid = str(uuid.uuid4())
+        turn = store.create_conversation_turn(cid, owner, tid, str(uuid.uuid4()), "Question", now=1)
+        run = turn["run_id"]
+        store.start_conversation_turn(cid, tid, owner, run, now=2)
+        if index == 2:
+            store.append_conversation_event(cid, tid, owner, run, "stage_started", {"stage": "old"}, now=3)
+            store.fail_conversation_turn(cid, tid, owner, run, "failed", now=4)
+            run = store.retry_conversation_turn(cid, tid, owner, now=5)["run_id"]
+            store.start_conversation_turn(cid, tid, owner, run, now=6)
+        if index != 3:
+            for kind in ("stage_started", "stage_finished"):
+                store.append_conversation_event(cid, tid, owner, run, kind, {"stage": "analysis"}, now=7)
+        store.complete_conversation_turn(cid, tid, owner, run, answer="Answer", citations=[], trace=[], now=8)
+        expected.append(store.conversation_stages(cid, tid, owner, run))
+
+    # Neither the lookahead row nor the row beyond the cursor may be decoded.
+    with store._connect() as db:
+        db.execute("""UPDATE conversation_events SET detail_json='invalid'
+                      WHERE turn_id IN (SELECT turn_id FROM conversation_turns WHERE turn_index IN (1,5))""")
+
+    connect = store._connect
+    connections = []
+    queries = []
+
+    @contextmanager
+    def counted():
+        with connect() as db:
+            connections.append(db)
+            db.set_trace_callback(queries.append)
+            yield db
+
+    monkeypatch.setattr(store, "_connect", counted)
+
+    async def scenario(client):
+        path = f"/agent/conversations/{cid}"
+        response = await client.get(path, headers=HEADERS, params={"before": 5, "limit": 3})
+        assert response.status_code == 200
+        page = response.json()["data"]
+        assert page["hasMore"] and page["conversation"]["turnCount"] == 5
+        assert [turn["turnIndex"] for turn in page["turns"]] == [2, 3, 4]
+        assert [turn["stages"] for turn in page["turns"]] == [expected[1], [], expected[3]]
+        assert len(connections) == 1
+        assert sum("conversation_events" in sql for sql in queries) == 1
+
+        queries.clear()
+        empty = await client.get(path, headers=HEADERS, params={"before": 1})
+        assert empty.json()["data"]["turns"] == [] and not empty.json()["data"]["hasMore"]
+        assert not any("conversation_events" in sql for sql in queries)
+
+    asyncio.run(with_client(app, scenario))
 
 
 def test_conversation_history_supports_multiple_turns_streaming_and_delete(tmp_path):

@@ -1311,7 +1311,7 @@ def create_app(
             "answer": row["answer"],
             "citations": row["citations"],
             "trace": row["trace"],
-            "stages": workflow_store.conversation_stages(
+            "stages": row["stages"] if "stages" in row else workflow_store.conversation_stages(
                 str(row["conversation_id"]), str(row["turn_id"]), str(row["owner_id"]), str(row["run_id"]),
             ),
             "failureReason": row["failure_reason"],
@@ -1502,12 +1502,10 @@ def create_app(
             raise AgentError(400, "validation_error")
 
         async def operation(_: UlticodeClient, owner: str):
-            conversation = _conversation_owned(conversation_id, owner)
-            rows = workflow_store.list_conversation_turns(
-                conversation_id, owner, before=before, limit=limit + 1,
-            )
-            has_more = len(rows) > limit
-            rows = rows[-limit:]
+            page = workflow_store.get_conversation_page(conversation_id, owner, before=before, limit=limit)
+            if page is None:
+                raise AgentError(404, "conversation_not_found", 40400)
+            conversation, rows, has_more = page
             return {
                 "conversation": _conversation_response(conversation),
                 "turns": [_conversation_turn_response(row) for row in rows],

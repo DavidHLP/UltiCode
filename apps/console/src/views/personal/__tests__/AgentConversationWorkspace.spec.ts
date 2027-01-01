@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { renderMarkdown } from "@ulticode/markdown-utils";
 import { computed, reactive, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SubmissionRecord } from "@/types/submission";
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   workspace: null as object | null,
 }));
 
+vi.mock("@ulticode/markdown-utils", { spy: true });
 vi.mock("@/api/agent", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/api/agent")>(),
   agentApi: { getCapabilities: mocks.getCapabilities },
@@ -210,6 +212,59 @@ describe("AgentConversationWorkspace", () => {
     expect(wrapper.text()).toContain("Complexity review");
     expect((wrapper.get("input").element as HTMLInputElement).value).toBe("");
     expect(state.loadConversations).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it("reuses unchanged desktop history rows and refreshes reordered conversations", async () => {
+    const state = mocks.workspace as ReturnType<typeof createWorkspace>;
+    const first = {
+      conversationId,
+      title: "Binary search",
+      lastQuestion: "Find the midpoint",
+      updatedAt: 1792750312,
+      turnCount: 1,
+    };
+    const second = { ...first, conversationId: "second", title: "Binary tree" };
+    const conversations = ref([first, second]);
+    const conversation = ref(first);
+    mocks.workspace = { ...state, conversations, conversation };
+    const wrapper = mount(AgentConversationWorkspace);
+    await flushPromises();
+    const history = wrapper.get("#agent-desktop-history");
+    const dates = vi.spyOn(Date.prototype, "toLocaleString");
+    try {
+      await history.get("input").setValue("binary");
+      expect(dates).not.toHaveBeenCalled();
+    } finally {
+      dates.mockRestore();
+    }
+    expect(history.get('[aria-current="page"]').text()).toContain(first.title);
+    const updated = {
+      ...second,
+      title: "Binary heap",
+      lastQuestion: "Insert a key",
+      updatedAt: 1906502400,
+      turnCount: 2,
+    };
+    conversations.value[1] = updated;
+    await flushPromises();
+    expect(history.text()).toContain("Binary heap");
+    expect(history.text()).toContain("Insert a key");
+    expect(history.text()).toContain("2030");
+    expect(history.text()).toContain("2 agent.workspace.turns");
+    conversations.value.reverse();
+    conversation.value = updated;
+    await flushPromises();
+    const current = history.get('[aria-current="page"]');
+    expect(current.text()).toContain("Binary heap");
+    expect(history.text()).toMatch(/Binary heap.*Binary search/s);
+    state.busy.value = true;
+    await flushPromises();
+    expect(current.attributes("disabled")).toBeDefined();
+    state.busy.value = false;
+    await flushPromises();
+    await current.trigger("click");
+    expect(state.openConversation).toHaveBeenCalledWith(second.conversationId);
     wrapper.unmount();
   });
 
@@ -418,6 +473,54 @@ describe("AgentConversationWorkspace", () => {
     expect(wrapper.get('[role="checkbox"]').attributes("disabled")).toBeDefined();
     finishNew();
     await flushPromises();
+    wrapper.unmount();
+  });
+
+  it("skips unchanged answers while typing and sanitizes a replacement on the same turn", async () => {
+    const turns = ref(
+      ["**First**", "**Second**"].map((answer, index) => ({
+        turnId: String(index),
+        question: "Explain",
+        status: "completed",
+        answer,
+        citations: [],
+        trace: [],
+      })),
+    );
+    mocks.route.query = { conversationId };
+    mocks.workspace = {
+      ...createWorkspace(),
+      conversation: ref({ conversationId, sourceSubmissionId: submissionId }),
+      sourceSubmissionId: ref(submissionId),
+      turns,
+    };
+    const wrapper = mount(AgentConversationWorkspace);
+    await flushPromises();
+    const answers = () =>
+      wrapper
+        .findAll("article .typeset.typeset-docs strong")
+        .map((el) => el.text());
+    expect(answers()).toEqual(["First", "Second"]);
+    vi.mocked(renderMarkdown).mockClear();
+
+    await wrapper.get("textarea").setValue("b");
+    await wrapper.get("textarea").setValue("bi");
+    expect(wrapper.get("#agent-composer-hint").text()).toContain("2/200");
+    expect(renderMarkdown).not.toHaveBeenCalled();
+
+    const replacement =
+      '**Updated**\n\n<img src=x onerror="alert(1)"> [bad](javascript:alert(1))';
+    turns.value[0].answer = replacement;
+    await flushPromises();
+    expect(renderMarkdown).toHaveBeenCalledExactlyOnceWith(replacement);
+    expect(answers()).toEqual(["Updated", "Second"]);
+    expect(
+      wrapper.find('article [onerror], article a[href^="javascript:"]').exists(),
+    ).toBe(false);
+
+    turns.value.reverse();
+    await flushPromises();
+    expect(answers()).toEqual(["Second", "Updated"]);
     wrapper.unmount();
   });
 

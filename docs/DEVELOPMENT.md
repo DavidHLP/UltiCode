@@ -152,8 +152,9 @@ Admin description readback 映射 nested detail，不能把读取已存在题目
 
 `Real acceptance` 是 `ci-ok` 的必需选择门禁：runtime/frontend/安装工具变化与所有
 release-selected/full runs 都必须成功，不能把 skipped/cancelled 当成通过。文档元数据
-变化不会误触发镜像发布。工作流先运行现有 MySQL fresh/upgrade/FK、backfill、backup
-和权限隔离 drill，然后在独立 runner 顺序运行 `scripts/ci/business-acceptance.sh`。
+变化不会误触发镜像发布。MySQL fresh/upgrade/FK、backfill、backup 和权限隔离演练与
+`scripts/ci/business-acceptance.sh` 分别使用独立的 runner 和临时数据库。两项都必须通过，
+业务验收自行执行迁移，不读取演练产物。
 
 业务入口只接受没有 `.env`、默认端口空闲、本机 Unix Docker endpoint 的新 checkout，
 并要求 `ACCEPTANCE_DISPOSABLE=true`。它创建唯一 Compose project 和独立 PM2 home，
@@ -513,7 +514,7 @@ Console 侧栏选中图标继承所在行的前景色，保持实心选中背景
 
 Console 路由切换到不同路径时回到页面顶部；浏览器前进、后退优先恢复历史滚动位置，同页查询筛选保留当前位置。已有 hash 目标使用其计算后的滚动留白定位，避免标题落入固定顶栏下方。
 
-Console 共享 Markdown 编辑器保留原文缩进，但软换行续行不重复深层缩进，避免窄屏代码被挤成单字符列；字号与源文本不变。论坛编辑页标题沿用共享 Input 的默认内边距和提示文字颜色；标签选择复用现有 Popover 的边界定位、焦点返回和关闭行为，可用高度不足时仅在标签列表内部滚动。手机短屏允许页面纵向滚动至编辑器底部，操作栏保持可达，桌面保留编辑与预览双栏。已有标签标识显示对应名称，选中状态兼容现存标识与名称，读取时不改写保存值。
+Console 共享 Markdown 编辑器保留原文缩进，但软换行续行不重复深层缩进，避免窄屏代码被挤成单字符列；字号与源文本不变。论坛编辑页标题沿用共享 Input 的默认内边距和提示文字颜色；标签选择复用现有 Popover 的边界定位、焦点返回和关闭行为，可用高度不足时仅在标签列表内部滚动。手机短屏允许页面纵向滚动至编辑器底部，操作栏保持可达。论坛编辑页仅在视口达到 `lg`（64rem）时挂载预览栏，切回双栏时按当前草稿渲染预览。已有标签标识显示对应名称，选中状态兼容现存标识与名称，读取时不改写保存值。
 
 题解编辑页在大屏并排显示编辑器与预览，小屏上下排列并允许页面滚动，顶部操作栏保持可达。 无法解析创作上下文时保留明确错误与返回入口，禁用发布/更新并隐藏草稿已保存状态；共享发布方法同样拒绝初始化错误状态，不向服务发送陈旧草稿。话题选择复用共享 Popover 的视口边界、关闭与内部滚动行为；话题接口适配层将服务返回的数组映射到现有创作流程的 `topics` 字段，保留空列表与失败处理。
 
@@ -652,6 +653,8 @@ owner/module 的 declarative source contract registry 由 scripts/test/owner-arc
 `.github/workflows/ci.yml` 是 PR、`main` push、merge queue 和手动验证的统一入口。`scripts/ci/select-checks.py` 根据 Git 变更决定领域门禁；无法可靠取得变更范围时选择完整验证，不能把不确定性当成无需检查。共享依赖、流水线脚本、Docker sandbox 与 Python Agent 都有明确的验证归属。修改路径规则时同步更新选择器回归测试，不在多个 workflow 复制路径表。
 
 `ci-ok` 是稳定的 required check。`scripts/ci/check-results.py` 对照选择结果校验 job 状态：选中的门禁必须成功，失败、取消、缺失或意外跳过均不能放行；未选中的领域门禁才允许跳过。镜像发布是同一 CI DAG 中 `ci-ok` 的下游，仅对 `main` push 的发布相关变更执行，不以其他提交或其他运行的成功记录代替当前提交验证。
+
+后端构建与默认、功能全开、功能全关三组测试各自检出源码。每组测试独立运行 Maven verify，构建和全部测试都必须通过。迁移验证由服务容器检查 MySQL 就绪状态，Flyway 通过映射端口连接并执行 migrate 和 validate。业务验收使用同一提交的 Maven 配置和前端锁文件，缓存命中不能替代依赖安装或验证。
 
 前端门禁包含生产构建；Python Agent 使用自身 `uv.lock` 执行测试，不把独立 Python 服务并入 Maven reactor 或九服务生产发布矩阵。CI 与镜像构建都使用固定包管理器版本和 frozen lockfile。仓库已停用 Dependabot 版本更新。依赖、GitHub Actions 和基础镜像升级由维护者手动提交 PR，仍需通过相同的 CI 检查。
 

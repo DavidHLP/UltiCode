@@ -44,6 +44,14 @@ class WorkflowPolicyContract(unittest.TestCase):
         (self.root / ".github/workflows" / filename).write_text(json.dumps(data))
         return policy.check_repository(self.root)
 
+    def test_real_acceptance_requires_both_isolated_jobs_in_parallel(self):
+        workflow = policy.yaml.load((ROOT / ".github/workflows/_acceptance.yml").read_text(), Loader=policy.WorkflowLoader)
+        for name in ("migration-safety", "business"):
+            with self.subTest(job=name):
+                job = workflow["jobs"][name]
+                self.assertNotIn("needs", job)
+                self.assertNotIn("if", job)
+
     def test_real_acceptance_cannot_be_removed_from_required_summary(self):
         import shutil
         shutil.copytree(ROOT / '.github', self.root / '.github', dirs_exist_ok=True)
@@ -203,6 +211,14 @@ class WorkflowPolicyContract(unittest.TestCase):
         action.write_text(json.dumps({"runs": {"using": "composite", "steps": [{"run": "true", "shell": "bash"}]}}))
         self.assertEqual(self.check(data), [])
 
+    def test_business_hashes_maven_inputs_before_installing_frontend(self):
+        workflow = policy.yaml.load((ROOT / ".github/workflows/_acceptance.yml").read_text(), Loader=policy.WorkflowLoader)
+        steps = workflow["jobs"]["business"]["steps"]
+        actions = [step.get("uses", "").split("@")[0] for step in steps]
+        java = actions.index("actions/setup-java")
+        self.assertEqual(steps[java]["with"]["cache"], "maven")
+        self.assertLess(java, actions.index("./.github/actions/setup-frontend"))
+
     def test_unbounded_jobs_masked_failures_and_inherited_secrets_fail(self):
         for field, value in (("timeout-minutes", None), ("timeout-minutes", 0), ("timeout-minutes", True),
                              ("timeout-minutes", 121), ("continue-on-error", True), ("secrets", "inherit")):
@@ -220,6 +236,18 @@ class WorkflowPolicyContract(unittest.TestCase):
 
 
 class WorkflowExecutionContract(unittest.TestCase):
+    def test_migrations_wait_for_tcp_and_keep_flyway_validation(self):
+        workflow = policy.yaml.load((ROOT / ".github/workflows/_backend.yml").read_text(), Loader=policy.WorkflowLoader)
+        job = workflow["jobs"]["migrate-validate"]
+        options = job["services"]["mysql"]["options"]
+        self.assertIn("--health-cmd", options)
+        self.assertIn("--protocol=tcp", options)
+        steps = [step.get("run", "") for step in job["steps"]]
+        self.assertFalse(any("mysqladmin ping" in command for command in steps))
+        migration = next(command for command in steps if "flyway/flyway@" in command)
+        self.assertIn("-connectRetries=10 migrate", migration)
+        self.assertIn(" validate", migration)
+
     def test_backend_feature_matrix_preserves_every_flag(self):
         workflow = policy.yaml.load((ROOT / ".github/workflows/_backend.yml").read_text(), Loader=policy.WorkflowLoader)
         step = next(step for step in workflow["jobs"]["backend-test-features"]["steps"]
@@ -232,6 +260,14 @@ class WorkflowExecutionContract(unittest.TestCase):
                 subprocess.run(["bash", "-euo", "pipefail", "-c", step["run"]], check=True,
                                env={**os.environ, "FEATURES": profile, "GITHUB_ENV": str(output)})
                 self.assertEqual(set(output.read_text().splitlines()), {f"{flag}={enabled}" for flag in flags})
+
+    def test_backend_verification_runs_alongside_build(self):
+        workflow = policy.yaml.load((ROOT / ".github/workflows/_backend.yml").read_text(), Loader=policy.WorkflowLoader)
+        for name in ("backend-build", "backend-test", "backend-test-features"):
+            with self.subTest(job=name):
+                job = workflow["jobs"][name]
+                self.assertNotIn("needs", job)
+                self.assertNotIn("if", job)
 
 
 if __name__ == "__main__":

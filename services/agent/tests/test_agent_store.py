@@ -531,6 +531,28 @@ def test_conversation_turns_are_owner_scoped_ordered_and_deleted_without_touchin
     store.close()
 
 
+def test_list_conversations_pages_owner_summaries_across_timestamp_ties(tmp_path):
+    with WorkflowStore(tmp_path / "state.sqlite3") as store:
+        for conversation_id, now in (("b", 2.0), ("c", 2.0), ("z", 1.0)):
+            store.create_conversation(conversation_id, "owner", "source", "Title", now=now)
+        store.create_conversation("d", "other", "source", "Private", now=3.0)
+        with store._connect() as db:
+            db.executemany(
+                """INSERT INTO conversation_turns
+                   (turn_id,conversation_id,owner_id,turn_index,client_turn_id,
+                    run_id,status,question,created_at,updated_at)
+                   VALUES (?,'b','owner',?,?,'run','completed',?,1,1)""",
+                [(None, 2, "second", "Latest"), ("turn", 1, "first", "Earlier")],
+            )
+
+        page = store.list_conversations("owner", offset=0, limit=2)
+        assert [(r["conversation_id"], r["turn_count"], r["last_question"]) for r in page] == [
+            ("c", 0, None), ("b", 1, "Latest"),
+        ]
+        assert store.list_conversations("owner", offset=2, limit=2) == [store.get_conversation("z", "owner")]
+        assert store.list_conversations("owner", offset=3, limit=2) == []
+
+
 def test_cancelled_turn_lock_blocks_new_turn_across_store_instances(tmp_path):
     first_store = WorkflowStore(tmp_path / "conversation-lock.sqlite3")
     second_store = WorkflowStore(tmp_path / "conversation-lock.sqlite3")
@@ -641,6 +663,39 @@ def test_retry_cannot_bypass_another_active_turn(tmp_path, active_status):
             store.retry_conversation_turn(conversation_id, first["turn_id"], "owner", now=8.0)
     assert store.get_conversation_turn(conversation_id, first["turn_id"], "owner")["status"] == "failed"
     store.close()
+
+
+@pytest.mark.parametrize("action", ["cancel", "retry"])
+def test_conversation_page_keeps_one_snapshot_during_run_change(tmp_path, monkeypatch, action):
+    with WorkflowStore(tmp_path / "page.sqlite3") as store:
+        cid, tid = str(uuid.uuid4()), str(uuid.uuid4())
+        store.create_conversation(cid, "owner", str(uuid.uuid4()), "Review", now=1)
+        turn = store.create_conversation_turn(cid, "owner", tid, "client", "Question", now=2)
+        run = turn["run_id"]
+        store.start_conversation_turn(cid, tid, "owner", run, now=3)
+        store.append_conversation_event(cid, tid, "owner", run, "stage_started", {}, now=4)
+        read_rows = store._conversation_turn_rows
+
+        def change_after_read(*args):
+            rows = read_rows(*args)
+            if action == "cancel":
+                store.append_conversation_event(cid, tid, "owner", run, "stage_finished", {}, now=5)
+                store.cancel_conversation_turn(cid, tid, "owner", expected_run_id=run, now=6)
+            else:
+                store.fail_conversation_turn(cid, tid, "owner", run, "failed", now=5)
+                store.retry_conversation_turn(cid, tid, "owner", now=6)
+            return rows
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store, "_conversation_turn_rows", change_after_read)
+            _, [original], _ = store.get_conversation_page(cid, "owner", before=None, limit=1)
+        assert original["status"] == "running"
+        assert [event["kind"] for event in original["stages"]] == ["stage_started"]
+        _, [current], _ = store.get_conversation_page(cid, "owner", before=None, limit=1)
+        if action == "cancel":
+            assert current["status"] == "cancelled" and len(current["stages"]) == 2
+        else:
+            assert current["run_id"] != run and current["stages"] == []
 
 
 def test_dead_conversation_run_can_be_recovered_and_retried(tmp_path):

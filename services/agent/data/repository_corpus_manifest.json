@@ -29,8 +29,8 @@
   },
   {
     "doc_id": "repository-development",
-    "version": "sha256-e91b31e5aa8044b9c40edc9bb6d7b89bdfad2cdc8a2dcfd79ea19de031b4fbb8",
-    "chunk_id": "repository-development:sha256-e91b31e5aa8044b9c40edc9bb6d7b89bdfad2cdc8a2dcfd79ea19de031b4fbb8:1",
+    "version": "sha256-9d2361cf99da3339395a6d15533ba3b7e2c97112daabdf6d1fc9ff27006c3a19",
+    "chunk_id": "repository-development:sha256-9d2361cf99da3339395a6d15533ba3b7e2c97112daabdf6d1fc9ff27006c3a19:1",
     "source_path": "docs/DEVELOPMENT.md",
     "access_scope": "repository-public",
     "sample_kind": "real",
@@ -57,14 +57,14 @@
   },
   {
     "doc_id": "repository-reference",
-    "version": "sha256-c3c6ef94f310e2364843cfa15b8251ebcd66a9e5b721264e68c0bb86f249ce42",
-    "chunk_id": "repository-reference:sha256-c3c6ef94f310e2364843cfa15b8251ebcd66a9e5b721264e68c0bb86f249ce42:1",
+    "version": "sha256-4327f5e6a72a574d06667ac8a077e5036f37ce1a9482b4ce47076581f83891c6",
+    "chunk_id": "repository-reference:sha256-4327f5e6a72a574d06667ac8a077e5036f37ce1a9482b4ce47076581f83891c6:1",
     "source_path": "docs/REFERENCE.md",
     "access_scope": "repository-public",
     "sample_kind": "real",
     "permission": "MIT:LICENSE:sha256:2be36e9d56578c1111740b6fe339ea3619cf1f2000af718f1a59e97d2e5d995c",
     "scope": "Repository documentation; local retrieval and evaluation under the included MIT license",
-    "source_position": "lines 229-233",
+    "source_position": "lines 233-237",
     "model_input_projection": "SourceHit.as_model_dict()",
     "source_trust": "untrusted-data",
     "content_digest": "sha256:f0ae7f89aad99d930358288641139c169614cb0fb92980fb542f8b59a7ae00c1"

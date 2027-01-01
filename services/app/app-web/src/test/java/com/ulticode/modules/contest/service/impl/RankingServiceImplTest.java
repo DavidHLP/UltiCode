@@ -5,10 +5,12 @@ import com.ulticode.common.exception.BusinessException;
 import com.ulticode.app.error.ContestErrorCode;
 import com.ulticode.common.response.PageResult;
 import com.ulticode.modules.contest.dto.ContestRankingVO;
+import com.ulticode.modules.contest.dto.LiveRankingEntryVO;
 import com.ulticode.modules.contest.entity.Contest;
 import com.ulticode.modules.contest.mapper.ContestMapper;
 import com.ulticode.modules.contest.mapper.ContestParticipantMapper;
-import com.ulticode.modules.contest.service.RankingService;
+import com.ulticode.modules.contest.scoring.ScoreStrategy;
+import com.ulticode.modules.contest.scoring.ScoringStrategyResolver;
 import com.ulticode.app.api.service.SubmissionUserReadPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -20,13 +22,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -38,28 +42,23 @@ class RankingServiceImplTest {
     @Mock
     private ContestMapper contestMapper;
     @Mock
-    private com.ulticode.modules.contest.scoring.ScoringStrategyResolver scoringStrategyResolver;
-    @Mock
-    private com.ulticode.modules.contest.scoring.ScoringStrategy scoringStrategy;
-    @Mock
     private SubmissionUserReadPort submissionUserReadPort;
 
-    private RankingService rankingService;
+    private RankingServiceImpl rankingService;
 
     @BeforeEach
     void setUp() {
         rankingService = new RankingServiceImpl(
-                participantMapper, contestMapper, scoringStrategyResolver, submissionUserReadPort);
-        org.mockito.Mockito.lenient().when(scoringStrategyResolver.resolveFromString(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(scoringStrategy);
+                participantMapper, contestMapper, new ScoringStrategyResolver(List.of(new ScoreStrategy())),
+                submissionUserReadPort);
     }
 
-    private ContestParticipantMapper.ContestParticipantWithUser createParticipant(String userId, int rank, int score) {
+    private ContestParticipantMapper.ContestParticipantWithUser createParticipant(String userId, int rank, Integer score) {
         return createParticipant(userId, rank, score, "user-" + userId);
     }
 
     private ContestParticipantMapper.ContestParticipantWithUser createParticipant(
-            String userId, int rank, int score, String username) {
+            String userId, int rank, Integer score, String username) {
         return new ContestParticipantMapper.ContestParticipantWithUser(
                 "p-" + userId,
                 "c1",
@@ -90,12 +89,102 @@ class RankingServiceImplTest {
         deleted.setIsDeleted(true);
         when(contestMapper.selectById("contest-123")).thenReturn(deleted);
 
-        assertThatThrownBy(() -> ((RankingServiceImpl) rankingService)
+        assertThatThrownBy(() -> rankingService
                 .getPublicContestRanking("contest-123", 1, 20))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ContestErrorCode.CONTEST_NOT_FOUND);
 
         verify(participantMapper, never()).countRankedParticipantsByContestId("contest-123");
+    }
+
+    @Nested
+    class LiveRankingTests {
+        @Test
+        void publicRankingChecksVisibilityBeforeLoadingParticipants() {
+            Contest hidden = new Contest();
+            hidden.setIsVisible(false);
+            when(contestMapper.selectById("c1")).thenReturn(hidden);
+
+            assertThatThrownBy(() -> rankingService.readPublicLiveRanking("c1", 1))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ContestErrorCode.CONTEST_NOT_FOUND);
+            verifyNoInteractions(participantMapper, submissionUserReadPort);
+        }
+
+        @Test
+        void publicRankingEnrichesOnlyDistinctUsersAfterSortingAndKeepsFallbacks() {
+            Contest contest = new Contest();
+            contest.setIsVisible(true);
+            when(contestMapper.selectById("c1")).thenReturn(contest);
+            when(participantMapper.selectParticipantsWithUserByContestId("c1")).thenReturn(List.of(
+                    createParticipant("z", 1, 80), createParticipant("b", 2, 80),
+                    createParticipant("a", 3, 90), createParticipant("a", 4, 100),
+                    createParticipant("unscored", 5, null)));
+            when(submissionUserReadPort.findAllById(any())).thenReturn(Map.of(
+                    "a", new SubmissionUserReadPort.UserSummary("a", "alice", "Alice", "avatar")));
+
+            var items = rankingService.readPublicLiveRanking("c1", 3);
+
+            assertThat(items).extracting(LiveRankingEntryVO::getUsername)
+                    .containsExactly("alice", "alice", "user-b");
+            assertThat(items).extracting(LiveRankingEntryVO::getScore).containsExactly(100L, 90L, 80L);
+            assertThat(items.get(2).getName()).isEqualTo("User b");
+            verify(submissionUserReadPort).findAllById(List.of("a", "b"));
+        }
+
+        @Test
+        void websocketRankingCapsBothRowsAndLookupAtTwoHundred() {
+            when(participantMapper.selectParticipantsWithUserByContestId("c1")).thenReturn(
+                    IntStream.rangeClosed(1, 10_000).mapToObj(i -> createParticipant("u" + i, i, i)).toList());
+
+            var items = rankingService.readLiveRanking("c1", 201);
+
+            assertThat(items).hasSize(200);
+            assertThat(items.get(0).getUserId()).isEqualTo("u10000");
+            assertThat(items.get(199).getUserId()).isEqualTo("u9801");
+            verify(submissionUserReadPort).findAllById(items.stream().map(LiveRankingEntryVO::getUserId).toList());
+        }
+
+        @Test
+        void adminLastPageKeepsGlobalRanksAndTotalBeyondLiveCap() {
+            when(participantMapper.selectParticipantsWithUserByContestId("c1")).thenReturn(
+                    IntStream.rangeClosed(1, 252).mapToObj(i -> createParticipant("u" + i, i, i)).toList());
+
+            var result = rankingService.readLiveRankingPage("c1", 6, 50);
+
+            assertThat(result.getTotal()).isEqualTo(252);
+            assertThat(result.getPage()).isEqualTo(6);
+            assertThat(result.getPageSize()).isEqualTo(50);
+            assertThat(result.getItems()).extracting(LiveRankingEntryVO::getRank).containsExactly(251, 252);
+            assertThat(result.getItems()).extracting(LiveRankingEntryVO::getUserId).containsExactly("u2", "u1");
+            verify(submissionUserReadPort).findAllById(List.of("u2", "u1"));
+        }
+
+        @Test
+        void skipsLookupForOutOfRangePageAndRowsWithoutUsableIds() {
+            when(participantMapper.selectParticipantsWithUserByContestId("c1")).thenReturn(List.of(
+                    createParticipant(null, 1, 90), createParticipant(" ", 2, 80), createParticipant("off", 3, 70)));
+
+            var page = rankingService.readLiveRankingPage("c1", Integer.MAX_VALUE, 50);
+            assertThat(page.getTotal()).isEqualTo(3);
+            assertThat(page.getItems()).isEmpty();
+            assertThat(rankingService.readLiveRanking("c1", 2)).hasSize(2);
+            verifyNoInteractions(submissionUserReadPort);
+        }
+
+        @Test
+        void failedLookupPropagatesAndNextReadRetriesTheSamePage() {
+            when(participantMapper.selectParticipantsWithUserByContestId("c1")).thenReturn(List.of(
+                    createParticipant("a", 1, 90), createParticipant("b", 2, 80)));
+            var unavailable = new BusinessException(BaseErrorCode.UNKNOWN_ERROR);
+            when(submissionUserReadPort.findAllById(any())).thenThrow(unavailable).thenReturn(Map.of(
+                    "b", new SubmissionUserReadPort.UserSummary("b", "bob", "Bob", null)));
+
+            assertThatThrownBy(() -> rankingService.readLiveRankingPage("c1", 2, 1)).isSameAs(unavailable);
+            assertThat(rankingService.readLiveRankingPage("c1", 2, 1).getItems())
+                    .extracting(LiveRankingEntryVO::getUsername).containsExactly("bob");
+            verify(submissionUserReadPort, times(2)).findAllById(List.of("b"));
+        }
     }
 
     @Nested

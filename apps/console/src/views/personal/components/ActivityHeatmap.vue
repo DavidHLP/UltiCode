@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   Tooltip,
@@ -59,6 +59,19 @@ const days = computed(() => {
   });
 });
 
+const hovered = shallowRef<HTMLTimeElement>();
+const tooltipLabel = computed(() => {
+  const date = hovered.value?.dateTime;
+  return date && days.value.find((day) => day.date === date)?.label;
+});
+
+function onPointerOver({ pointerType, target }: PointerEvent) {
+  hovered.value =
+    pointerType !== "touch" && target instanceof HTMLTimeElement
+      ? target
+      : undefined;
+}
+
 // Activity magnitude uses a single semantic ramp in both color modes.
 const getColorClass = (level: number) => {
   switch (level) {
@@ -86,27 +99,34 @@ const getColorClass = (level: number) => {
       :aria-label="t('personal.profile.heatmapTitle')"
       class="overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <div
-        dir="ltr"
-        class="grid min-w-[36rem] grid-cols-[auto_repeat(53,minmax(0,1fr))] gap-[3px] pb-1"
-      >
-        <span
-          v-for="weekday in weekdays"
-          :key="weekday.row"
-          class="sticky left-0 z-10 col-start-1 bg-card pr-1 text-xs leading-none text-muted-foreground"
-          :style="{ gridRow: weekday.row }"
-          >{{ weekday.label }}</span
+      <TooltipProvider>
+        <Tooltip
+          :open="!!tooltipLabel"
+          @update:open="!$event && (hovered = undefined)"
         >
-        <TooltipProvider>
-          <template v-for="day in days" :key="day.date">
-            <span
-              v-if="day.month"
-              class="text-xs text-muted-foreground"
-              :style="{ gridColumn: day.week + 1 + ' / span 3', gridRow: 1 }"
-              >{{ day.month }}</span
+          <TooltipTrigger as-child :reference="hovered">
+            <div
+              dir="ltr"
+              @pointerover="onPointerOver"
+              class="grid min-w-[36rem] grid-cols-[auto_repeat(53,minmax(0,1fr))] gap-[3px] pb-1"
             >
-            <Tooltip>
-              <TooltipTrigger as-child>
+              <span
+                v-for="weekday in weekdays"
+                :key="weekday.row"
+                class="sticky left-0 z-10 col-start-1 bg-card pr-1 text-xs leading-none text-muted-foreground"
+                :style="{ gridRow: weekday.row }"
+                >{{ weekday.label }}</span
+              >
+              <template v-for="day in days" :key="day.date">
+                <span
+                  v-if="day.month"
+                  class="text-xs text-muted-foreground"
+                  :style="{
+                    gridColumn: day.week + 1 + ' / span 3',
+                    gridRow: 1,
+                  }"
+                  >{{ day.month }}</span
+                >
                 <time
                   :datetime="day.date"
                   :aria-label="day.label"
@@ -114,12 +134,18 @@ const getColorClass = (level: number) => {
                   :class="getColorClass(day.level)"
                   :style="{ gridRow: day.row, gridColumn: day.week + 1 }"
                 />
-              </TooltipTrigger>
-              <TooltipContent>{{ day.label }}</TooltipContent>
-            </Tooltip>
-          </template>
-        </TooltipProvider>
-      </div>
+              </template>
+            </div>
+          </TooltipTrigger>
+          <!-- Remount on label changes so Reka’s hidden description follows the visible text. -->
+          <TooltipContent
+            v-if="tooltipLabel"
+            :key="tooltipLabel"
+            :aria-label="tooltipLabel"
+            >{{ tooltipLabel }}</TooltipContent
+          >
+        </Tooltip>
+      </TooltipProvider>
     </div>
     <div
       class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"

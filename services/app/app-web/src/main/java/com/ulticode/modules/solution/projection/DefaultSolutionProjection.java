@@ -25,12 +25,17 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedCaseInsensitiveMap;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -52,6 +57,7 @@ import java.util.stream.Collectors;
 public class DefaultSolutionProjection implements SolutionProjection {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final int COMMENT_AUTHOR_BATCH_SIZE = 100;
 
     private final SolutionMapper solutionMapper;
     private final SolutionCommentMapper solutionCommentMapper;
@@ -72,14 +78,34 @@ public class DefaultSolutionProjection implements SolutionProjection {
                 .orderByAsc(SolutionComment::getCreatedAt);
 
         List<SolutionComment> comments = solutionCommentMapper.selectList(queryWrapper);
+        List<String> authorIds = comments.stream()
+                .filter(Objects::nonNull)
+                .map(SolutionComment::getUserId)
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(id -> !id.isBlank())
+                .distinct()
+                .toList();
+        Map<String, SolutionUserReadPort.UserSummary> authors = new HashMap<>();
+        for (int start = 0; start < authorIds.size(); start += COMMENT_AUTHOR_BATCH_SIZE) {
+            int end = Math.min(start + COMMENT_AUTHOR_BATCH_SIZE, authorIds.size());
+            authors.putAll(userReadPort.findAllById(authorIds.subList(start, end)));
+        }
 
+        // The directory keys summaries by trimmed ID, but the VO keeps the stored ID.
+        Function<String, SolutionUserReadPort.UserSummary> findAuthor = id -> authors.get(id.trim());
         return comments.stream()
-                .map(this::toCommentVO)
+                .map(comment -> toCommentVO(comment, findAuthor))
                 .collect(Collectors.toList());
     }
 
     @Override
     public SolutionCommentVO toCommentVO(SolutionComment comment) {
+        return toCommentVO(comment, userReadPort::findById);
+    }
+
+    private SolutionCommentVO toCommentVO(
+            SolutionComment comment, Function<String, SolutionUserReadPort.UserSummary> findAuthor) {
         if (comment == null) {
             return null;
         }
@@ -96,7 +122,7 @@ public class DefaultSolutionProjection implements SolutionProjection {
         vo.setIsFlagged(comment.getIsFlagged());
 
         if (comment.getUserId() != null) {
-            var author = userReadPort.findById(comment.getUserId());
+            var author = findAuthor.apply(comment.getUserId());
             if (author != null) {
                 vo.setAuthorUsername(author.username());
                 vo.setAuthorAvatar(author.avatar());
@@ -129,22 +155,14 @@ public class DefaultSolutionProjection implements SolutionProjection {
         // Batch author fetch — one round-trip, kills the per-row N+1.
         Map<String, SolutionUserReadPort.UserSummary> userMap = userReadPort.findAllById(userIds);
 
-        // Batch vote counts via the consumer-owned port.
-        Map<String, Long> likesMap = voteReadPort.countLikesByTargets(solutionIds);
-        Map<String, Long> dislikesMap = voteReadPort.countDislikesByTargets(solutionIds);
-
-        Map<String, Long> commentCounts = solutionIds.stream()
-                .collect(Collectors.toMap(
-                        id -> id,
-                        id -> (long) solutionCommentMapper.countBySolutionId(id)));
-
+        Map<String, Counts> counts = loadCounts(solutionIds);
         String currentUserId = currentUserProvider.getCurrentUserId();
         Map<String, Integer> viewerVoteMap = currentUserId == null
                 ? Collections.emptyMap()
                 : voteReadPort.viewerVotes(currentUserId, solutionIds);
 
         List<SolutionListItemVO> voList = records.stream()
-                .map(s -> toListItemVO(s, userMap, likesMap, dislikesMap, commentCounts, viewerVoteMap))
+                .map(s -> toListItemVO(s, userMap, counts.get(s.getId()), viewerVoteMap))
                 .collect(Collectors.toList());
 
         return PageResult.of(voList, result.getTotal(), pageRequest);
@@ -166,26 +184,58 @@ public class DefaultSolutionProjection implements SolutionProjection {
             return Collections.emptyList();
         }
 
-        // Batch topic-name resolution so the list does not pay a per-row
-        // N+1 for problem-tag labels.
-        List<Long> problemIds = solutions.stream()
-                .map(Solution::getProblemId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        Map<Long, String> topicByProblem = problemTagReadPort.findFirstTagLabels(problemIds);
+        // The user list is unpaged. Bound SQL IN lists and reuse authors across batches.
+        Map<String, Author> authors = new HashMap<>();
+        List<SolutionVO> result = new ArrayList<>(solutions.size());
+        for (int start = 0; start < solutions.size(); start += BATCH_SIZE) {
+            var batch = solutions.subList(start, Math.min(start + BATCH_SIZE, solutions.size()));
+            var problemIds = batch.stream().map(Solution::getProblemId)
+                    .filter(Objects::nonNull).distinct().toList();
+            var topics = problemTagReadPort.findFirstTagLabels(problemIds);
+            for (Solution solution : batch) {
+                authors.computeIfAbsent(solution.getUserId(), this::loadAuthor);
+            }
+            var counts = loadCounts(batch.stream().map(Solution::getId).toList());
+            for (Solution solution : batch) {
+                result.add(toVO(solution, authors.get(solution.getUserId()), counts.get(solution.getId()),
+                        solution.getProblemId() == null ? null : topics.get(solution.getProblemId())));
+            }
+        }
+        return result;
+    }
 
-        return solutions.stream()
-                .map(s -> toVO(s, null, topicByProblem))
-                .collect(Collectors.toList());
+    private static final int BATCH_SIZE = 500;
+
+    private record Author(SolutionUserReadPort.UserSummary summary, List<String> badges) {}
+
+    private Author loadAuthor(String userId) {
+        return new Author(userReadPort.findById(userId), achievementBadgeReadPort.findBadgeNames(userId, 3));
+    }
+
+    private record Counts(long likes, long dislikes, long comments) {}
+
+    private Map<String, Counts> loadCounts(List<String> ids) {
+        // GROUP BY may return a different spelling of a case-insensitive solution UUID.
+        var likes = new LinkedCaseInsensitiveMap<Long>(Locale.ROOT);
+        var dislikes = new LinkedCaseInsensitiveMap<Long>(Locale.ROOT);
+        var comments = new LinkedCaseInsensitiveMap<Long>(Locale.ROOT);
+        likes.putAll(voteReadPort.countLikesByTargets(ids));
+        dislikes.putAll(voteReadPort.countDislikesByTargets(ids));
+        for (var row : solutionCommentMapper.countBySolutionIds(ids)) {
+            comments.put(row.solutionId(), row.total());
+        }
+        Map<String, Counts> result = new HashMap<>();
+        for (String id : ids) {
+            result.put(id, new Counts(likes.getOrDefault(id, 0L), dislikes.getOrDefault(id, 0L),
+                    comments.getOrDefault(id, 0L)));
+        }
+        return result;
     }
 
     private SolutionListItemVO toListItemVO(
             Solution solution,
             Map<String, SolutionUserReadPort.UserSummary> userMap,
-            Map<String, Long> likesMap,
-            Map<String, Long> dislikesMap,
-            Map<String, Long> commentCounts,
+            Counts totals,
             Map<String, Integer> viewerVoteMap) {
         if (solution == null) {
             return null;
@@ -213,14 +263,11 @@ public class DefaultSolutionProjection implements SolutionProjection {
 
         SolutionListItemVO.Counts counts = new SolutionListItemVO.Counts();
         counts.setViews(solution.getViews());
-        counts.setLikes(likesMap.getOrDefault(solution.getId(), 0L));
-        counts.setDislikes(dislikesMap.getOrDefault(solution.getId(), 0L));
-        counts.setComments(commentCounts.getOrDefault(solution.getId(), 0L));
+        counts.setLikes(totals.likes());
+        counts.setDislikes(totals.dislikes());
+        counts.setComments(totals.comments());
         vo.setCounts(counts);
-
-        long likes = likesMap.getOrDefault(solution.getId(), 0L);
-        long dislikes = dislikesMap.getOrDefault(solution.getId(), 0L);
-        vo.setScore(likes - dislikes);
+        vo.setScore(totals.likes() - totals.dislikes());
         vo.setViewerVote(viewerVoteMap.getOrDefault(solution.getId(), 0));
 
         return vo;
@@ -228,60 +275,47 @@ public class DefaultSolutionProjection implements SolutionProjection {
 
     @Override
     public SolutionVO toVO(Solution solution) {
-        return toVO(solution, null, null);
+        return toVO(solution, null);
     }
 
     @Override
     public SolutionVO toVO(Solution solution, String currentUserId) {
-        return toVO(solution, currentUserId, null);
-    }
-
-    /**
-     * Shape a {@link Solution} into its VO. When {@code topicByProblem} is
-     * non-null the topic name is read from it (batched by the list caller);
-     * otherwise it falls back to a single {@link ProblemTagReadPort} lookup.
-     */
-    private SolutionVO toVO(Solution solution, String currentUserId, Map<Long, String> topicByProblem) {
         if (solution == null) {
             return null;
         }
 
+        String id = solution.getId();
+        var author = loadAuthor(solution.getUserId());
+        var counts = new Counts(voteReadPort.countLikes(id), voteReadPort.countDislikes(id),
+                solutionCommentMapper.countBySolutionId(id));
+        var vo = toVO(solution, author, counts, problemTagReadPort.findFirstTagLabel(solution.getProblemId()));
+        if (currentUserId != null) {
+            var mine = voteReadPort.viewerVotes(currentUserId, Collections.singletonList(id));
+            Integer my = mine.get(id);
+            vo.setUserVote(my == null ? 0 : my);
+        }
+        return vo;
+    }
+
+    private SolutionVO toVO(Solution solution, Author details, Counts counts, String topicName) {
         SolutionVO vo = new SolutionVO();
         BeanUtils.copyProperties(solution, vo);
         vo.setTags(parseTags(solution.getTags()));
 
-        var author = userReadPort.findById(solution.getUserId());
+        var author = details.summary();
         if (author != null) {
             vo.setAuthorName(author.displayName());
             vo.setAuthorUsername(author.username());
             vo.setAuthorAvatar(author.avatar());
         }
 
-        String solutionId = solution.getId();
-        long likes = voteReadPort.countLikes(solutionId);
-        long dislikes = voteReadPort.countDislikes(solutionId);
-        long commentCount = solutionCommentMapper.countBySolutionId(solutionId);
-
-        vo.setLikes(likes);
-        vo.setDislikes(dislikes);
-        vo.setComments(commentCount);
-        vo.setScore(likes - dislikes);
-
-        if (currentUserId != null) {
-            Map<String, Integer> mine = voteReadPort.viewerVotes(currentUserId,
-                    Collections.singletonList(solutionId));
-            Integer my = mine.get(solutionId);
-            vo.setUserVote(my == null ? 0 : my);
-        }
-
-        // Topic from the first tag attached to the problem.
-        String topicName = topicByProblem != null
-                ? topicByProblem.get(solution.getProblemId())
-                : problemTagReadPort.findFirstTagLabel(solution.getProblemId());
+        vo.setLikes(counts.likes());
+        vo.setDislikes(counts.dislikes());
+        vo.setComments(counts.comments());
+        vo.setScore(counts.likes() - counts.dislikes());
         vo.setTopicName(topicName);
 
-        // Badges from the author.
-        List<String> badgeNames = achievementBadgeReadPort.findBadgeNames(solution.getUserId(), 3);
+        List<String> badgeNames = details.badges();
         if (!badgeNames.isEmpty()) {
             vo.setBadges(badgeNames);
             vo.setFlair(badgeNames.get(0));

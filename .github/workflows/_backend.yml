@@ -320,8 +320,9 @@ jobs:
           MYSQL_PASSWORD: ulticode
         ports:
           - 23306:3306
+        # The temporary initialization server only accepts socket connections.
         options: >-
-          --health-cmd="mysqladmin ping -h localhost -u root -proot"
+          --health-cmd="mysqladmin ping --protocol=tcp -h 127.0.0.1 -u root -proot"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=5
@@ -359,17 +360,6 @@ jobs:
 
       - name: Grant Maven wrapper execute permission
         run: chmod +x services/mvnw
-
-      - name: Wait for MySQL
-        run: |
-          for i in $(seq 1 30); do
-            if mysqladmin ping -h localhost -P 23306 -u ulticode -pulticode 2>/dev/null; then
-              echo "MySQL is ready"
-              break
-            fi
-            echo "Waiting for MySQL... ($i/30)"
-            sleep 2
-          done
 
       - name: Run and validate migrations
         run: |

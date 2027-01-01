@@ -228,6 +228,18 @@ class WorkflowPolicyContract(unittest.TestCase):
 
 
 class WorkflowExecutionContract(unittest.TestCase):
+    def test_migrations_wait_for_tcp_and_keep_flyway_validation(self):
+        workflow = policy.yaml.load((ROOT / ".github/workflows/_backend.yml").read_text(), Loader=policy.WorkflowLoader)
+        job = workflow["jobs"]["migrate-validate"]
+        options = job["services"]["mysql"]["options"]
+        self.assertIn("--health-cmd", options)
+        self.assertIn("--protocol=tcp", options)
+        steps = [step.get("run", "") for step in job["steps"]]
+        self.assertFalse(any("mysqladmin ping" in command for command in steps))
+        migration = next(command for command in steps if "flyway/flyway@" in command)
+        self.assertIn("-connectRetries=10 migrate", migration)
+        self.assertIn(" validate", migration)
+
     def test_backend_feature_matrix_preserves_every_flag(self):
         workflow = policy.yaml.load((ROOT / ".github/workflows/_backend.yml").read_text(), Loader=policy.WorkflowLoader)
         step = next(step for step in workflow["jobs"]["backend-test-features"]["steps"]

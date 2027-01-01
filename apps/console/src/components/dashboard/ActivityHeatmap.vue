@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onBeforeUpdate } from "vue";
 import { useI18n } from "vue-i18n";
 import type { HeatmapPoint } from "@/types/userStats";
 import { cn } from "@/lib/utils";
-import { formatDate } from "@/utils/datetime";
+import { getActiveLocale } from "@/i18n/utils/locale";
 
 const props = defineProps<{
   data: HeatmapPoint[];
@@ -19,6 +19,20 @@ const days = computed(() => {
   return Array.from({ length: 7 }, (_, day) =>
     formatter.format(new Date(Date.UTC(2024, 0, 7 + day))),
   );
+});
+
+function createTitleFormatter() {
+  return new Intl.DateTimeFormat(getActiveLocale(), {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+// Refresh the default time zone as well as the locale on each render.
+let titleFormatter = createTitleFormatter();
+onBeforeUpdate(() => {
+  titleFormatter = createTitleFormatter();
 });
 
 // Generate last 365 days of data
@@ -114,7 +128,7 @@ function getActivityCount(level: number): string {
                   levelColors[cell.level],
                 )
               "
-              :title="`${formatDate(cell.date)}: ${getActivityCount(cell.level)}`"
+              :title="`${titleFormatter.format(new Date(cell.date))}: ${getActivityCount(cell.level)}`"
             />
           </div>
         </div>

@@ -26,6 +26,14 @@ public interface ContestMapper extends BaseMapper<Contest> {
     @Select("SELECT * FROM contests WHERE status = #{status} AND is_deleted = 0 ORDER BY start_time ASC")
     List<Contest> findByStatus(@Param("status") String status);
 
+    @Select("SELECT * FROM contests WHERE status = 'UPCOMING' AND is_deleted = 0 "
+            + "AND start_time <= #{now} ORDER BY start_time ASC")
+    List<Contest> findDueUpcoming(@Param("now") LocalDateTime now);
+
+    @Select("SELECT * FROM contests WHERE status = 'UPCOMING' AND is_deleted = 0 "
+            + "AND start_time >= #{start} AND start_time < #{end} ORDER BY start_time ASC")
+    List<Contest> findUpcomingInWindow(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
     /**
      * Lock a contest row while validating submission admission. The lock keeps
      * a concurrent lifecycle transition from changing the status between the

@@ -179,12 +179,12 @@ public interface SubmissionMapper extends BaseMapper<Submission> {
             + "/ NULLIF(COUNT(*), 0) FROM submissions WHERE user_id = #{userId}")
     Double calculateAcceptanceRateByUserId(@Param("userId") String userId);
 
-    /** Global rank by accepted-submission count, matching the legacy contract. */
-    @Select("SELECT COUNT(*) + 1 FROM submissions s1 "
-            + "WHERE s1.user_id != #{userId} AND s1.status = 'Accepted' "
-            + "AND (SELECT COUNT(*) FROM submissions s2 WHERE s2.user_id = #{userId} "
-            + "AND s2.status = 'Accepted') < (SELECT COUNT(*) FROM submissions s3 "
-            + "WHERE s3.user_id = s1.user_id AND s3.status = 'Accepted')")
+    /** Legacy rank adds every accepted submission of users strictly ahead of this user. */
+    @Select("SELECT COALESCE(SUM(accepted_count), 0) + 1 FROM ("
+            + "SELECT COUNT(*) AS accepted_count FROM submissions "
+            + "WHERE user_id != #{userId} AND status = 'Accepted' GROUP BY user_id"
+            + ") totals WHERE accepted_count > (SELECT COUNT(*) FROM submissions "
+            + "WHERE user_id = #{userId} AND status = 'Accepted')")
     Integer findGlobalRankByUserId(@Param("userId") String userId);
 
     /** Accepted problem ids used to enrich user statistics with App-owned difficulty facts. */

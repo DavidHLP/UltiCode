@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -145,7 +146,7 @@ public class ContestLifecycleServiceImpl implements ContestLifecycleService {
     @Transactional
     public void tick(LocalDateTime now) {
         // Step 1: transition due UPCOMING contests to RUNNING.
-        List<Contest> upcoming = contestMapper.findByStatus(ContestStatus.UPCOMING.name());
+        List<Contest> upcoming = contestMapper.findDueUpcoming(now.truncatedTo(ChronoUnit.MILLIS));
         for (Contest contest : upcoming) {
             if (contest.getStartTime() != null && !contest.getStartTime().isAfter(now)) {
                 try {
@@ -216,25 +217,23 @@ public class ContestLifecycleServiceImpl implements ContestLifecycleService {
         }
     }
 
+    private List<Contest> upcomingInWindow(LocalDateTime start, LocalDateTime end) {
+        // Bound the SQL read at DATETIME(3) precision, then apply the exact [start, end) clock bounds.
+        LocalDateTime from = start.truncatedTo(ChronoUnit.MILLIS);
+        LocalDateTime until = end.truncatedTo(ChronoUnit.MILLIS);
+        if (until.isBefore(end)) {
+            until = until.plus(1, ChronoUnit.MILLIS);
+        }
+        return contestMapper.findUpcomingInWindow(from, until).stream()
+                .filter(c -> c.getStartTime() != null && !c.getStartTime().isBefore(start)
+                        && c.getStartTime().isBefore(end))
+                .toList();
+    }
+
     @Override
     public void sendReminders(LocalDateTime now) {
-        // Find UPCOMING contests starting in 24-25 hours from now (T-24h window)
-        LocalDateTime window24hStart = now.plusHours(24);
-        LocalDateTime window24hEnd = now.plusHours(25);
-        List<Contest> contests24h = contestMapper.findByStatus(ContestStatus.UPCOMING.name()).stream()
-                .filter(c -> c.getStartTime() != null
-                        && !c.getStartTime().isBefore(window24hStart)
-                        && c.getStartTime().isBefore(window24hEnd))
-                .toList();
-
-        // Find UPCOMING contests starting in 1-2 hours from now (T-1h window)
-        LocalDateTime window1hStart = now.plusHours(1);
-        LocalDateTime window1hEnd = now.plusHours(2);
-        List<Contest> contests1h = contestMapper.findByStatus(ContestStatus.UPCOMING.name()).stream()
-                .filter(c -> c.getStartTime() != null
-                        && !c.getStartTime().isBefore(window1hStart)
-                        && c.getStartTime().isBefore(window1hEnd))
-                .toList();
+        List<Contest> contests24h = upcomingInWindow(now.plusHours(24), now.plusHours(25));
+        List<Contest> contests1h = upcomingInWindow(now.plusHours(1), now.plusHours(2));
 
         // Process T-24h reminders. The participant list comes from the
         // transitions seam so the lifecycle module has no direct dependency

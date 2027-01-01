@@ -11,7 +11,7 @@ import com.ulticode.modules.contest.mapper.ContestProblemMapper;
 import com.ulticode.modules.contest.mapper.ContestSubmissionMapper;
 import com.ulticode.modules.contest.mapper.GlobalRankingMapper;
 import com.ulticode.modules.contest.service.RankingService;
-import com.ulticode.app.api.service.ProblemFactsPort;
+import com.ulticode.modules.contest.port.ContestProblemFactsPort;
 import com.ulticode.submission.api.service.SubmissionReadPort;
 import com.ulticode.app.api.service.SubmissionUserReadPort;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,7 +53,7 @@ class DefaultContestProjectionUserContestsTest {
     @Mock private ContestSubmissionMapper contestSubmissionMapper;
     @Mock private GlobalRankingMapper globalRankingMapper;
     @Mock private ContestAnnouncementMapper contestAnnouncementMapper;
-    @Mock private ProblemFactsPort problemFactsPort;
+    @Mock private ContestProblemFactsPort problemFactsPort;
     @Mock private RankingService rankingService;
     @Mock private SubmissionReadPort submissionProjection;
     @Mock private SubmissionUserReadPort submissionUserReadPort;

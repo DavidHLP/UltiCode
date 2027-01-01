@@ -1,7 +1,7 @@
 package com.ulticode.modules.contest.projection;
 
 import com.ulticode.app.error.ContestErrorCode;
-import com.ulticode.app.api.service.ProblemFactsPort;
+import com.ulticode.modules.contest.port.ContestProblemFactsPort;
 import com.ulticode.submission.api.service.SubmissionReadPort;
 import com.ulticode.app.api.service.SubmissionUserReadPort;
 import com.ulticode.modules.contest.dto.ContestVO;
@@ -43,7 +43,7 @@ class DefaultContestProjectionVisibilityTest {
     @Mock private ContestSubmissionMapper contestSubmissionMapper;
     @Mock private GlobalRankingMapper globalRankingMapper;
     @Mock private ContestAnnouncementMapper contestAnnouncementMapper;
-    @Mock private ProblemFactsPort problemFactsPort;
+    @Mock private ContestProblemFactsPort problemFactsPort;
     @Mock private RankingService rankingService;
     @Mock private SubmissionReadPort submissionProjection;
     @Mock private SubmissionUserReadPort submissionUserReadPort;

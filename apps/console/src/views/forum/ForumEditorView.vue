@@ -2,6 +2,7 @@
 import { postContent } from "./postContent";
 import { useAuthStore } from "@/stores/auth";
 import { ref, onMounted, computed } from "vue";
+import { useMediaQuery } from "@vueuse/core";
 import { useRoute, useRouter } from "vue-router";
 import {
   fetchForumCommunities,
@@ -44,6 +45,7 @@ import {
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
+const showPreview = useMediaQuery("(min-width: 64rem)");
 
 const isEditMode = computed(() => Boolean(route.params.postId));
 const isLoading = ref(true);
@@ -424,6 +426,7 @@ onMounted(loadData);
             </div>
 
             <div
+              v-if="showPreview"
               class="hidden lg:flex flex-col rounded-lg border border-input bg-card overflow-hidden shadow-sm"
             >
               <div

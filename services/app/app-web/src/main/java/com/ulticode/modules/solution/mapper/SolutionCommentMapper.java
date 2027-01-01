@@ -19,6 +19,19 @@ public interface SolutionCommentMapper extends BaseMapper<SolutionComment> {
     @Select("SELECT COUNT(*) FROM solution_comments WHERE solution_id = #{solutionId} AND is_deleted = 0")
     long countBySolutionId(@Param("solutionId") String solutionId);
 
+    record CommentCount(String solutionId, long total) {}
+
+    @Select("""
+            <script>
+            SELECT solution_id AS solutionId, COUNT(*) AS total
+            FROM solution_comments
+            WHERE is_deleted = 0 AND solution_id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            GROUP BY solution_id
+            </script>
+            """)
+    List<CommentCount> countBySolutionIds(@Param("ids") List<String> ids);
+
     /**
      * Select comment by ID ignoring logical delete (for admin queries).
      */

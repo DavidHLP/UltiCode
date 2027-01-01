@@ -161,6 +161,27 @@ class SubmissionReadProviderIT {
     }
 
     @Test
+    @DisplayName("global rank counts every accepted row of users strictly ahead")
+    void globalRankCountsSubmissionsRatherThanUsersOrDistinctProblems() {
+        assertThat(submissionMapper.findGlobalRankByUserId("me")).isEqualTo(1);
+
+        insertRow("sub-1", 101L, "me", "Accepted");
+        insertRow("sub-2", 101L, "tie", "Accepted");
+        insertRow("sub-3", 102L, "tie", "Pending");
+        insertRow("sub-4", 101L, "ahead", "Accepted");
+        insertRow("sub-5", 101L, "ahead", "Accepted");
+        insertRow("sub-6", 101L, "O'Brien", "Accepted");
+        insertRow("sub-7", 102L, "O'Brien", "Accepted");
+        insertRow("sub-8", 101L, "zero", "Wrong_Answer");
+
+        assertThat(submissionMapper.findGlobalRankByUserId("me")).isEqualTo(5);
+        assertThat(submissionMapper.findGlobalRankByUserId("O'Brien")).isEqualTo(1);
+        assertThat(submissionMapper.findGlobalRankByUserId("zero")).isEqualTo(7);
+        assertThat(submissionMapper.findGlobalRankByUserId("missing")).isEqualTo(7);
+        assertThat(submissionMapper.findGlobalRankByUserId(null)).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("toVO reads from the submission schema and enriches user/problem summaries")
     void toVOReadsAndEnriches() {
         insertRow("sub-1", 101L, "user-1", "Accepted");

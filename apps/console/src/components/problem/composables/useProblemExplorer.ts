@@ -139,7 +139,8 @@ export function useProblemExplorer(props: ProblemExplorerProps) {
   const hasMore = computed(() => page.value < totalPages.value);
 
   const displayedProblems = computed<EnrichedProblem[]>(() => {
-    const query = searchQuery.value.trim().toLocaleLowerCase();
+    const query =
+      props.problems && searchQuery.value.trim().toLocaleLowerCase();
     const problems =
       props.problems === undefined
         ? enrichedProblems.value

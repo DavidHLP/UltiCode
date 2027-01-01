@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import {
   coerceDate,
   formatRelativeTime,
@@ -10,6 +10,45 @@ import {
 } from '../index'
 
 describe('formatRelativeTime', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it('reuses only the last explicit locale and recalculates time on each call', () => {
+    vi.useFakeTimers()
+    const date = new Date(Date.now() - 59_999)
+    const en = new Intl.RelativeTimeFormat('en-US', { numeric: 'auto' })
+    const zh = new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto' })
+    formatRelativeTime(date, 'zh-CN')
+    const constructor = vi.spyOn(Intl, 'RelativeTimeFormat')
+
+    expect(formatRelativeTime(date, 'en-US')).toBe(en.format(-59, 'second'))
+    vi.advanceTimersByTime(1)
+    expect(formatRelativeTime(date, 'en-US')).toBe(en.format(-1, 'minute'))
+    expect(formatRelativeTime(date, 'zh-CN')).toBe(zh.format(-1, 'minute'))
+    expect(formatRelativeTime(date, 'en-US')).toBe(en.format(-1, 'minute'))
+    expect(constructor.mock.calls.map(([locale]) => locale)).toEqual(['en-US', 'zh-CN', 'en-US'])
+  })
+
+  it('resolves the runtime default on every implicit or unsupported locale', () => {
+    const date = new Date()
+    const constructor = vi.spyOn(Intl, 'RelativeTimeFormat')
+    for (const locale of [undefined, 'zz-ZZ']) {
+      formatRelativeTime(date, locale)
+      formatRelativeTime(date, locale)
+    }
+    expect(constructor).toHaveBeenCalledTimes(4)
+  })
+
+  it('validates the date before the locale and never caches a failed construction', () => {
+    expect(formatRelativeTime('not-a-date', 'bad_locale')).toBe('-')
+    const date = new Date()
+    formatRelativeTime(date, 'en-US')
+    expect(() => formatRelativeTime(date, 'bad_locale')).toThrow(RangeError)
+    expect(() => formatRelativeTime(date, 'bad_locale')).toThrow(RangeError)
+  })
+
   it('honors the provided locale instead of a hard-coded en-US fallback', () => {
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000)
     const en = formatRelativeTime(twoHoursAgo, 'en-US')

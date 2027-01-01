@@ -111,6 +111,20 @@ describe("useContestProblemContext", () => {
     ).toBe(true);
   });
 
+  it("updates navigation when a degraded list is replaced for the same contest", async () => {
+    testState.contestIdValue = "weekly";
+    const ctx = useContestProblemContext(ref({ id: testState.problemIdValue }));
+    for (let i = 0; i < 5; i++) await nextTick();
+
+    testState.contestProblemsRef!.value.set("weekly", [
+      { problemId: 101, problemIndex: "A", slug: "" },
+    ]);
+    expect(ctx.problemBelongsToContest.value).toBe(true);
+    expect(ctx.contestProblemNav.value.current?.slug).toBe("");
+    await ctx.refreshProblems();
+    expect(ctx.contestProblemNav.value.current?.slug).toBe("a");
+  });
+
   it("skips loadContestDetail when the store already has the contest", async () => {
     testState.currentContestRef!.value = {
       id: "db-1",

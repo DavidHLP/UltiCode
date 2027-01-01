@@ -124,7 +124,7 @@ class ContestLifecycleServiceImplTest {
     void tick_dueUpcoming_transitionsToRunning() {
         Contest contest = newContest(ContestStatus.UPCOMING.name());
         contest.setStartTime(NOW.minusMinutes(1)); // already past start
-        when(contestMapper.findByStatus(ContestStatus.UPCOMING.name())).thenReturn(List.of(contest));
+        when(contestMapper.findDueUpcoming(NOW)).thenReturn(List.of(contest));
         when(contestMapper.findByStatus(ContestStatus.RUNNING.name())).thenReturn(List.of());
         when(contestMapper.tryTransitionToRunning(eq(CONTEST_ID), any(LocalDateTime.class))).thenReturn(1);
         when(participantTransitions.batchStartRegistered(eq(CONTEST_ID), any(LocalDateTime.class)))
@@ -143,7 +143,7 @@ class ContestLifecycleServiceImplTest {
     void tick_runningSideEffectFailure_revertsClaim() {
         Contest contest = newContest(ContestStatus.UPCOMING.name());
         contest.setStartTime(NOW.minusMinutes(1));
-        when(contestMapper.findByStatus(ContestStatus.UPCOMING.name())).thenReturn(List.of(contest));
+        when(contestMapper.findDueUpcoming(NOW)).thenReturn(List.of(contest));
         when(contestMapper.findByStatus(ContestStatus.RUNNING.name())).thenReturn(List.of());
         when(contestMapper.findByStatus(ContestStatus.FINISHING.name())).thenReturn(List.of());
         when(contestMapper.tryTransitionToRunning(eq(CONTEST_ID), any(LocalDateTime.class))).thenReturn(1);
@@ -164,7 +164,7 @@ class ContestLifecycleServiceImplTest {
         Contest contest = newContest(ContestStatus.RUNNING.name());
         Contest finishing = newContest(ContestStatus.FINISHING.name());
         finishing.setActualEndTime(NOW.minusMinutes(1));
-        when(contestMapper.findByStatus(ContestStatus.UPCOMING.name())).thenReturn(List.of());
+        when(contestMapper.findDueUpcoming(NOW)).thenReturn(List.of());
         when(contestMapper.findByStatus(ContestStatus.RUNNING.name())).thenReturn(List.of(contest));
         when(contestMapper.findByStatus(ContestStatus.FINISHING.name())).thenReturn(List.of(finishing));
         when(contestClock.contestEndTime(contest)).thenReturn(Optional.of(NOW.minusMinutes(1)));
@@ -190,7 +190,7 @@ class ContestLifecycleServiceImplTest {
     void tick_finishingWaitsForAdjudicationDrain() {
         Contest finishing = newContest(ContestStatus.FINISHING.name());
         finishing.setActualEndTime(NOW.minusMinutes(1));
-        when(contestMapper.findByStatus(ContestStatus.UPCOMING.name())).thenReturn(List.of());
+        when(contestMapper.findDueUpcoming(NOW)).thenReturn(List.of());
         when(contestMapper.findByStatus(ContestStatus.RUNNING.name())).thenReturn(List.of());
         when(contestMapper.findByStatus(ContestStatus.FINISHING.name())).thenReturn(List.of(finishing));
         when(adjudicationReceiptMapper.findRealSubmissionIdsByContestId(CONTEST_ID))
@@ -213,7 +213,7 @@ class ContestLifecycleServiceImplTest {
     void tick_finishingTerminalFactWithReceipt_finalizes() {
         Contest finishing = newContest(ContestStatus.FINISHING.name());
         finishing.setActualEndTime(NOW.minusMinutes(1));
-        when(contestMapper.findByStatus(ContestStatus.UPCOMING.name())).thenReturn(List.of());
+        when(contestMapper.findDueUpcoming(NOW)).thenReturn(List.of());
         when(contestMapper.findByStatus(ContestStatus.RUNNING.name())).thenReturn(List.of());
         when(contestMapper.findByStatus(ContestStatus.FINISHING.name())).thenReturn(List.of(finishing));
         when(adjudicationReceiptMapper.findRealSubmissionIdsByContestId(CONTEST_ID))
@@ -238,7 +238,7 @@ class ContestLifecycleServiceImplTest {
     void tick_finishingTerminalFactWithoutReceipt_waits() {
         Contest finishing = newContest(ContestStatus.FINISHING.name());
         finishing.setActualEndTime(NOW.minusMinutes(1));
-        when(contestMapper.findByStatus(ContestStatus.UPCOMING.name())).thenReturn(List.of());
+        when(contestMapper.findDueUpcoming(NOW)).thenReturn(List.of());
         when(contestMapper.findByStatus(ContestStatus.RUNNING.name())).thenReturn(List.of());
         when(contestMapper.findByStatus(ContestStatus.FINISHING.name())).thenReturn(List.of(finishing));
         when(adjudicationReceiptMapper.findRealSubmissionIdsByContestId(CONTEST_ID))
@@ -259,7 +259,7 @@ class ContestLifecycleServiceImplTest {
     void tick_finishingInfrastructureFact_doesNotWaitForReceipt() {
         Contest finishing = newContest(ContestStatus.FINISHING.name());
         finishing.setActualEndTime(NOW.minusMinutes(1));
-        when(contestMapper.findByStatus(ContestStatus.UPCOMING.name())).thenReturn(List.of());
+        when(contestMapper.findDueUpcoming(NOW)).thenReturn(List.of());
         when(contestMapper.findByStatus(ContestStatus.RUNNING.name())).thenReturn(List.of());
         when(contestMapper.findByStatus(ContestStatus.FINISHING.name())).thenReturn(List.of(finishing));
         when(adjudicationReceiptMapper.findRealSubmissionIdsByContestId(CONTEST_ID))
@@ -283,7 +283,7 @@ class ContestLifecycleServiceImplTest {
     void tick_finishingFailure_isRetried() {
         Contest finishing = newContest(ContestStatus.FINISHING.name());
         finishing.setActualEndTime(NOW.minusMinutes(1));
-        when(contestMapper.findByStatus(ContestStatus.UPCOMING.name())).thenReturn(List.of());
+        when(contestMapper.findDueUpcoming(NOW)).thenReturn(List.of());
         when(contestMapper.findByStatus(ContestStatus.RUNNING.name())).thenReturn(List.of());
         when(contestMapper.findByStatus(ContestStatus.FINISHING.name())).thenReturn(List.of(finishing));
         when(participantTransitions.finishStartedReal(eq(CONTEST_ID), any(LocalDateTime.class)))
@@ -307,7 +307,7 @@ class ContestLifecycleServiceImplTest {
     void tick_notDueUpcoming_isSkipped() {
         Contest contest = newContest(ContestStatus.UPCOMING.name());
         contest.setStartTime(NOW.plusHours(1)); // future
-        when(contestMapper.findByStatus(ContestStatus.UPCOMING.name())).thenReturn(List.of(contest));
+        when(contestMapper.findDueUpcoming(NOW)).thenReturn(List.of(contest));
         when(contestMapper.findByStatus(ContestStatus.RUNNING.name())).thenReturn(List.of());
 
         service.tick(NOW);
@@ -323,7 +323,7 @@ class ContestLifecycleServiceImplTest {
         Contest contest = newContest(ContestStatus.RUNNING.name());
         contest.setStartTime(NOW.minusMinutes(1));
         // Returned by BOTH status queries (defensive): must skip because status is RUNNING.
-        when(contestMapper.findByStatus(ContestStatus.UPCOMING.name())).thenReturn(List.of(contest));
+        when(contestMapper.findDueUpcoming(NOW)).thenReturn(List.of(contest));
         when(contestMapper.findByStatus(ContestStatus.RUNNING.name())).thenReturn(List.of());
         when(contestClock.contestEndTime(contest)).thenReturn(Optional.empty());
 
@@ -344,7 +344,7 @@ class ContestLifecycleServiceImplTest {
         contest.setStartTime(NOW.plusHours(24).plusMinutes(30)); // inside 24h..25h window
         ContestParticipant participant = newParticipant("p-1");
         participant.setUserId("user-1");
-        when(contestMapper.findByStatus(ContestStatus.UPCOMING.name())).thenReturn(List.of(contest));
+        when(contestMapper.findUpcomingInWindow(NOW.plusHours(24), NOW.plusHours(25))).thenReturn(List.of(contest));
         when(participantTransitions.findByContestIdsForReminder(any())).thenReturn(List.of(participant));
 
         service.sendReminders(NOW);
@@ -361,7 +361,7 @@ class ContestLifecycleServiceImplTest {
         contest.setStartTime(NOW.plusHours(1).plusMinutes(30)); // inside 1h..2h window
         ContestParticipant participant = newParticipant("p-1");
         participant.setUserId("user-1");
-        when(contestMapper.findByStatus(ContestStatus.UPCOMING.name())).thenReturn(List.of(contest));
+        when(contestMapper.findUpcomingInWindow(NOW.plusHours(1), NOW.plusHours(2))).thenReturn(List.of(contest));
         when(participantTransitions.findByContestIdsForReminder(any())).thenReturn(List.of(participant));
 
         service.sendReminders(NOW);
@@ -375,12 +375,29 @@ class ContestLifecycleServiceImplTest {
     @DisplayName("sendReminders: contest outside T-24h/T-1h windows dispatches nothing")
     void sendReminders_outsideWindow_dispatchesNothing() {
         Contest contest = newContest(ContestStatus.UPCOMING.name());
-        contest.setStartTime(NOW.plusHours(12)); // between the two windows
-        when(contestMapper.findByStatus(ContestStatus.UPCOMING.name())).thenReturn(List.of(contest));
+        contest.setStartTime(NOW.plusHours(12));
+        when(contestMapper.findUpcomingInWindow(any(), any())).thenReturn(List.of(contest));
 
         service.sendReminders(NOW);
 
+        verify(contestMapper).findUpcomingInWindow(NOW.plusHours(24), NOW.plusHours(25));
+        verify(contestMapper).findUpcomingInWindow(NOW.plusHours(1), NOW.plusHours(2));
+        verify(participantTransitions, never()).findByContestIdsForReminder(any());
         verify(contestNotificationPort, never()).notifyContestStarting(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void subMillisecondClockPreservesDueAndHalfOpenReminderBoundaries() {
+        LocalDateTime now = NOW.plusNanos(1);
+        LocalDateTime nextMillis = NOW.plusNanos(1_000_000);
+
+        service.tick(now);
+        service.sendReminders(now);
+
+        verify(contestMapper).findDueUpcoming(NOW);
+        verify(contestMapper).findUpcomingInWindow(NOW.plusHours(24), nextMillis.plusHours(25));
+        verify(contestMapper).findUpcomingInWindow(NOW.plusHours(1), nextMillis.plusHours(2));
+        verify(contestMapper, never()).findByStatus(ContestStatus.UPCOMING.name());
     }
 
     /** P2-5: a retry cleans any leftover children after a committed soft-delete. */

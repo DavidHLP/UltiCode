@@ -8,6 +8,7 @@ import com.ulticode.modules.problem.mapper.ProblemMapper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.RecoverableDataAccessException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,6 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -61,14 +64,50 @@ class DefaultProblemDifficultyReadPortTest {
     }
 
     @Test
+    void retriesOnlyTheDisconnectedBatchOnce() {
+        var ids = LongStream.rangeClosed(1, 501).boxed().toList();
+        when(mapper.<String>selectObjs(any())).thenReturn(List.of("Easy"))
+                .thenThrow(new RecoverableDataAccessException("disconnected"))
+                .thenReturn(List.of("Medium"));
+
+        assertThat(port.countByDifficultyForIds(ids)).containsExactlyInAnyOrder(
+                new DifficultyCountDTO("Easy", 1L), new DifficultyCountDTO("Medium", 1L));
+        verify(mapper, times(3)).selectObjs(any());
+    }
+
+    @Test
+    void aSecondDisconnectInTheSameReadExhaustsTheRetryBudget() {
+        var ids = LongStream.rangeClosed(1, 501).boxed().toList();
+        when(mapper.<String>selectObjs(any())).thenThrow(new RecoverableDataAccessException("first"))
+                .thenReturn(List.of("Easy")).thenThrow(new RecoverableDataAccessException("second"));
+
+        assertThatThrownBy(() -> port.countByDifficultyForIds(ids)).hasMessage("second");
+        verify(mapper, times(3)).selectObjs(any());
+    }
+
+    @Test
+    void doesNotRetryOnATransactionBoundSession() {
+        when(mapper.selectObjs(any())).thenThrow(new RecoverableDataAccessException("disconnected"));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThatThrownBy(() -> port.countByDifficultyForIds(List.of(1L)))
+                    .isInstanceOf(RecoverableDataAccessException.class);
+            verify(mapper).selectObjs(any());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
     void disconnectedSecondBatchCannotReturnPartialCounts() {
         var ids = LongStream.rangeClosed(1, 501).boxed().toList();
         when(mapper.<String>selectObjs(any())).thenReturn(List.of("Easy"))
                 .thenThrow(new RecoverableDataAccessException("disconnected"))
+                .thenThrow(new RecoverableDataAccessException("still disconnected"))
                 .thenReturn(List.of("Easy")).thenReturn(List.of("Medium"));
 
         assertThatThrownBy(() -> port.countByDifficultyForIds(ids))
-                .isInstanceOf(RecoverableDataAccessException.class);
+                .isInstanceOf(RecoverableDataAccessException.class).hasMessage("still disconnected");
         assertThat(port.countByDifficultyForIds(ids)).containsExactlyInAnyOrder(
                 new DifficultyCountDTO("Easy", 1L), new DifficultyCountDTO("Medium", 1L));
     }

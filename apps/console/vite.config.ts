@@ -180,7 +180,6 @@ export default defineConfig({
         // Vite 7 requires manualChunks to be a function, not an object
         manualChunks(id) {
           if (id.includes('node_modules')) {
-            if (id.includes('monaco-editor')) return 'monaco-editor'
             if (id.includes('vue') || id.includes('pinia') || id.includes('vue-router')) return 'vue-vendor'
             if (id.includes('reka-ui') || id.includes('@lucide/vue') || id.includes('@tabler')) return 'ui-vendor'
             if (id.includes('markdown-it') || id.includes('highlight.js') || id.includes('katex')) return 'markdown'

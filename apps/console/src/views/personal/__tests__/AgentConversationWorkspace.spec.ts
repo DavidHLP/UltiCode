@@ -215,6 +215,59 @@ describe("AgentConversationWorkspace", () => {
     wrapper.unmount();
   });
 
+  it("reuses unchanged desktop history rows and refreshes reordered conversations", async () => {
+    const state = mocks.workspace as ReturnType<typeof createWorkspace>;
+    const first = {
+      conversationId,
+      title: "Binary search",
+      lastQuestion: "Find the midpoint",
+      updatedAt: 1792750312,
+      turnCount: 1,
+    };
+    const second = { ...first, conversationId: "second", title: "Binary tree" };
+    const conversations = ref([first, second]);
+    const conversation = ref(first);
+    mocks.workspace = { ...state, conversations, conversation };
+    const wrapper = mount(AgentConversationWorkspace);
+    await flushPromises();
+    const history = wrapper.get("#agent-desktop-history");
+    const dates = vi.spyOn(Date.prototype, "toLocaleString");
+    try {
+      await history.get("input").setValue("binary");
+      expect(dates).not.toHaveBeenCalled();
+    } finally {
+      dates.mockRestore();
+    }
+    expect(history.get('[aria-current="page"]').text()).toContain(first.title);
+    const updated = {
+      ...second,
+      title: "Binary heap",
+      lastQuestion: "Insert a key",
+      updatedAt: 1906502400,
+      turnCount: 2,
+    };
+    conversations.value[1] = updated;
+    await flushPromises();
+    expect(history.text()).toContain("Binary heap");
+    expect(history.text()).toContain("Insert a key");
+    expect(history.text()).toContain("2030");
+    expect(history.text()).toContain("2 agent.workspace.turns");
+    conversations.value.reverse();
+    conversation.value = updated;
+    await flushPromises();
+    const current = history.get('[aria-current="page"]');
+    expect(current.text()).toContain("Binary heap");
+    expect(history.text()).toMatch(/Binary heap.*Binary search/s);
+    state.busy.value = true;
+    await flushPromises();
+    expect(current.attributes("disabled")).toBeDefined();
+    state.busy.value = false;
+    await flushPromises();
+    await current.trigger("click");
+    expect(state.openConversation).toHaveBeenCalledWith(second.conversationId);
+    wrapper.unmount();
+  });
+
   it("fills suggestions without sending and ignores Enter during IME composition", async () => {
     const wrapper = mount(AgentConversationWorkspace);
     await flushPromises();

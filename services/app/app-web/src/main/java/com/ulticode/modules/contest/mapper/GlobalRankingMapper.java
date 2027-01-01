@@ -62,7 +62,7 @@ public interface GlobalRankingMapper extends BaseMapper<GlobalRanking> {
     @Select(RANKING_WITH_PROFILE_SELECT + " ORDER BY g.global_rank ASC LIMIT #{limit} OFFSET #{offset}")
     List<GlobalRanking> findRankingsPaginated(
             @Param("limit") int limit,
-            @Param("offset") int offset
+            @Param("offset") long offset
     );
 
     /**
@@ -148,9 +148,14 @@ public interface GlobalRankingMapper extends BaseMapper<GlobalRanking> {
     @Select(RANKING_WITH_PROFILE_SELECT + " WHERE g.rating_title = #{ratingTitle} ORDER BY g.rating DESC")
     List<GlobalRanking> findByRatingTitle(@Param("ratingTitle") String ratingTitle);
 
-    /**
-     * Find users by country
-     */
-    @Select(RANKING_WITH_PROFILE_SELECT + " WHERE g.country = #{country} ORDER BY g.global_rank ASC")
-    List<GlobalRanking> findByCountry(@Param("country") String country);
+    @Select("SELECT COUNT(*) FROM global_rankings WHERE country = #{country}")
+    long countByCountry(@Param("country") String country);
+
+    @Select(RANKING_WITH_PROFILE_SELECT + " WHERE g.country = #{country} " +
+            "ORDER BY g.global_rank ASC, g.id ASC LIMIT #{limit} OFFSET #{offset}")
+    List<GlobalRanking> findByCountryPaginated(
+            @Param("country") String country,
+            @Param("limit") int limit,
+            @Param("offset") long offset
+    );
 }
